@@ -2,8 +2,6 @@ import type {
   DocType,
   FollowUpCategory,
   FollowUpStatus,
-  IssueSeverity,
-  IssueStatus,
   OwnershipType,
   Role,
   ScanMethod,
@@ -69,22 +67,9 @@ export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
   OTHER: "Lainnya",
 };
 
-export const SEVERITY_LABELS: Record<IssueSeverity, string> = {
-  LOW: "Rendah",
-  MEDIUM: "Sedang",
-  HIGH: "Tinggi",
-};
-
-export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
-  OPEN: "Terbuka",
-  IN_REVIEW: "Ditinjau",
-  RESOLVED: "Selesai",
-};
-
 export const FOLLOWUP_CATEGORY_LABELS: Record<FollowUpCategory, string> = {
   MAINTENANCE: "Pemeliharaan",
   DOCUMENT: "Dokumen",
-  ISSUE: "Masalah",
 };
 
 export const FOLLOWUP_STATUS_LABELS: Record<FollowUpStatus, string> = {
@@ -111,8 +96,6 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "document.create": "Dokumen ditambahkan",
   "document.update": "Dokumen diperbarui",
   "document.delete": "Dokumen dihapus",
-  "issue.create": "Masalah dilaporkan",
-  "issue.update": "Status masalah diperbarui",
   "followup.create": "Tindak lanjut dibuat",
   "followup.update": "Tindak lanjut diperbarui",
   "qr.scan": "QR dipindai",
@@ -132,8 +115,6 @@ export const ACTIVITY_CATEGORY: Record<string, "vehicle" | "maintenance" | "docu
   "document.create": "document",
   "document.update": "document",
   "document.delete": "document",
-  "issue.create": "followup",
-  "issue.update": "followup",
   "followup.create": "followup",
   "followup.update": "followup",
   "qr.scan": "qr",

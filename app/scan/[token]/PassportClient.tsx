@@ -36,8 +36,6 @@ import {
 } from "lucide-react";
 import { FollowUpModal } from "@/components/actions/FollowUpModal";
 import { GateLogModal } from "@/components/actions/GateLogModal";
-import { IssueModal } from "@/components/actions/IssueModal";
-import { IssueStatusModal } from "@/components/actions/IssueStatusModal";
 import { OdometerModal } from "@/components/actions/OdometerModal";
 import { ReminderModal } from "@/components/actions/ReminderModal";
 import { ServiceModal } from "@/components/actions/ServiceModal";
@@ -47,13 +45,11 @@ import {
   DocBadge,
   FollowUpStatusBadge,
   HealthBadge,
-  IssueStatusBadge,
   MaintenanceBadge,
   OwnershipBadge,
   Pill,
   Plate,
   RoleBadge,
-  SeverityBadge,
 } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/PageHeader";
@@ -75,7 +71,6 @@ import {
 import type {
   FollowUpCategory,
   FollowUpView,
-  IssueView,
   ScanMethod,
   SessionUser,
   UserOption,
@@ -129,8 +124,6 @@ export function PassportClient({ token, via, user }: { token: string; via?: Scan
   const [odoOpen, setOdoOpen] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
-  const [issueOpen, setIssueOpen] = useState(false);
-  const [issueTarget, setIssueTarget] = useState<IssueView | null>(null);
   const [followUpModal, setFollowUpModal] = useState<{ open: boolean; item: FollowUpView | null }>({ open: false, item: null });
   const [reminderOpen, setReminderOpen] = useState(false);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -304,17 +297,14 @@ export function PassportClient({ token, via, user }: { token: string; via?: Scan
   }
 
   const perms = vehicle.perms;
-  const openIssues = vehicle.issues.filter((i) => i.status !== "RESOLVED");
   const activeFollowUps = vehicle.followUps.filter((f) => f.status !== "DONE");
-  const canAct = perms.canAddOdometer || perms.canAddService || perms.canAddIssue || perms.canResolveIssue || perms.canManageFollowUps || perms.canSendReminder;
+  const canAct = perms.canAddOdometer || perms.canAddService || perms.canManageFollowUps || perms.canSendReminder;
   const reminderCategory: FollowUpCategory =
     vehicle.maintenance.level === "OVERDUE" || vehicle.maintenance.level === "DUE_SOON"
       ? "MAINTENANCE"
       : vehicle.docLevel === "OVERDUE" || vehicle.docLevel === "DUE_SOON"
         ? "DOCUMENT"
-        : openIssues.length > 0
-          ? "ISSUE"
-          : "MAINTENANCE";
+        : "MAINTENANCE";
 
   return (
     <div className="min-h-screen bg-paper pb-10">
@@ -807,21 +797,6 @@ export function PassportClient({ token, via, user }: { token: string; via?: Scan
         serviceIntervalKm={vehicle.serviceIntervalKm}
         serviceIntervalMonths={vehicle.serviceIntervalMonths}
         lastServiceDate={vehicle.lastServiceDate}
-        onSaved={refresh}
-      />
-      <IssueModal
-        open={issueOpen}
-        onClose={() => setIssueOpen(false)}
-        vehicleId={vehicle.id}
-        plateNumber={vehicle.plateNumber}
-        onSaved={refresh}
-      />
-      <IssueStatusModal
-        open={issueTarget !== null}
-        onClose={() => setIssueTarget(null)}
-        vehicleId={vehicle.id}
-        plateNumber={vehicle.plateNumber}
-        issue={issueTarget}
         onSaved={refresh}
       />
       <FollowUpModal

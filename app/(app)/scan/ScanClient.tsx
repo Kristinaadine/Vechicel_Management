@@ -225,7 +225,7 @@ export function ScanClient({ user, recentScans }: { user: SessionUser; recentSca
           </>
         }
         title="Scan QR Kendaraan"
-        description="Pindai stiker QR Vehicle Passport untuk membuka data live kendaraan, lalu perbarui odometer, catat servis, atau laporkan masalah sesuai hak akses Anda."
+        description="Pindai stiker QR Vehicle Passport untuk membuka data live kendaraan, lalu perbarui odometer atau catat servis sesuai hak akses Anda."
         actions={
           <Pill tone="dark" dot>
             {user.name} · {user.branchName ?? "Semua cabang"}

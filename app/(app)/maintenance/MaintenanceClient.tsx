@@ -13,46 +13,36 @@ import {
   Clock3,
   Filter,
   Gauge,
-  ListChecks,
   RotateCcw,
   Search,
-  ShieldAlert,
   Wrench,
   X,
 } from "lucide-react";
 import { FollowUpModal } from "@/components/actions/FollowUpModal";
-import { IssueStatusModal } from "@/components/actions/IssueStatusModal";
 import { OdometerModal } from "@/components/actions/OdometerModal";
 import { ReminderModal } from "@/components/actions/ReminderModal";
 import { ServiceModal } from "@/components/actions/ServiceModal";
 import {
   HealthBadge,
-  IssueStatusBadge,
   MaintenanceBadge,
-  Pill,
   Plate,
-  SeverityBadge,
 } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Form";
 import { EmptyState, PageHeader, ProgressBar } from "@/components/ui/PageHeader";
-import { formatDate, formatDateTime, formatKm, formatNumber } from "@/lib/format";
+import { formatDate, formatKm, formatNumber } from "@/lib/format";
 // (labels are rendered via badge components)
 import { canViewAllBranches } from "@/lib/permissions";
 import type {
   AlertLevel,
   Branch,
   FollowUpCategory,
-  IssueSeverity,
-  IssueStatus,
-  IssueView,
   SessionUser,
   UserOption,
   VehicleListItem,
   VehiclePermissions,
 } from "@/lib/types";
 
-type TabId = "servis" | "masalah";
 type HealthFilter = "ALL" | AlertLevel;
 
 const HEALTH_RANK: Record<AlertLevel, number> = { OVERDUE: 0, DUE_SOON: 1, OK: 2, UNKNOWN: 3 };
@@ -62,9 +52,6 @@ const HEALTH_LABEL: Record<AlertLevel, string> = {
   OK: "Aman",
   UNKNOWN: "Belum Diatur",
 };
-const SEVERITY_ORDER: Record<IssueSeverity, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
-const ISSUE_STATUS_ORDER: Record<IssueStatus, number> = { OPEN: 0, IN_REVIEW: 1, RESOLVED: 2 };
-
 function kmDeltaLabel(km: number | null): string {
   if (km === null) return "Belum diatur";
   if (km <= 0) return `Lewat ${formatNumber(Math.abs(km))} km`;
@@ -81,22 +68,17 @@ function daysDeltaLabel(days: number | null): string {
 export function MaintenanceClient({
   user,
   vehicles,
-  issues,
   users,
   branches,
   permsByVehicle,
-  initialTab,
 }: {
   user: SessionUser;
   vehicles: VehicleListItem[];
-  issues: IssueView[];
   users: UserOption[];
   branches: Branch[];
   permsByVehicle: Record<number, VehiclePermissions>;
-  initialTab: TabId;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<TabId>(initialTab);
   const seesAll = canViewAllBranches(user.role);
 
   // ---------------- Service schedule state ----------------
@@ -104,16 +86,9 @@ export function MaintenanceClient({
   const [svcHealth, setSvcHealth] = useState<HealthFilter>("ALL");
   const [svcBranch, setSvcBranch] = useState("ALL");
 
-  // ---------------- Issues state ----------------
-  const [issueQuery, setIssueQuery] = useState("");
-  const [issueStatus, setIssueStatus] = useState<"ALL" | IssueStatus>("ALL");
-  const [issueSeverity, setIssueSeverity] = useState<"ALL" | IssueSeverity>("ALL");
-  const [issueBranch, setIssueBranch] = useState("ALL");
-
   // ---------------- Modals ----------------
   const [activeVehicleId, setActiveVehicleId] = useState<number | null>(null);
   const [modal, setModal] = useState<"odometer" | "service" | "reminder" | "followup" | null>(null);
-  const [issueTarget, setIssueTarget] = useState<IssueView | null>(null);
 
   const activeVehicle = useMemo(
     () => (activeVehicleId === null ? null : vehicles.find((v) => v.id === activeVehicleId) ?? null),
@@ -168,53 +143,13 @@ export function MaintenanceClient({
     setSvcBranch("ALL");
   }
 
-  // ---------------- Issue computations ----------------
-  const issueCounts = useMemo(() => {
-    const base = { total: issues.length, OPEN: 0, IN_REVIEW: 0, RESOLVED: 0, HIGH: 0 };
-    for (const i of issues) {
-      base[i.status] += 1;
-      if (i.severity === "HIGH" && i.status !== "RESOLVED") base.HIGH += 1;
-    }
-    return base;
-  }, [issues]);
-
-  const filteredIssues = useMemo(() => {
-    const q = issueQuery.trim().toUpperCase();
-    return issues
-      .filter((i) => {
-        if (issueStatus !== "ALL" && i.status !== issueStatus) return false;
-        if (issueSeverity !== "ALL" && i.severity !== issueSeverity) return false;
-        if (issueBranch !== "ALL" && String(i.branchId) !== issueBranch) return false;
-        if (q) {
-          const hay = `${i.title} ${i.description} ${i.plateNumber ?? ""} ${i.brand ?? ""} ${i.model ?? ""} ${i.reportedByName ?? ""} ${i.branchName ?? ""}`.toUpperCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const s = ISSUE_STATUS_ORDER[a.status] - ISSUE_STATUS_ORDER[b.status];
-        if (s !== 0) return s;
-        const sev = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-        if (sev !== 0) return sev;
-        return b.createdAt.localeCompare(a.createdAt);
-      });
-  }, [issues, issueQuery, issueStatus, issueSeverity, issueBranch]);
-
-  const issueFiltersActive = issueQuery.trim() !== "" || issueStatus !== "ALL" || issueSeverity !== "ALL" || issueBranch !== "ALL";
-  function resetIssueFilters() {
-    setIssueQuery("");
-    setIssueStatus("ALL");
-    setIssueSeverity("ALL");
-    setIssueBranch("ALL");
-  }
-
   const activeVehicleLabel = activeVehicle ? `${activeVehicle.plateNumber} · ${activeVehicle.brand} ${activeVehicle.model}` : "";
   const followUpDefaultCategory: FollowUpCategory = activeVehicle
     ? activeVehicle.maintenance.level === "OVERDUE" || activeVehicle.maintenance.level === "DUE_SOON"
       ? "MAINTENANCE"
       : activeVehicle.docLevel === "OVERDUE" || activeVehicle.docLevel === "DUE_SOON"
         ? "DOCUMENT"
-        : "ISSUE"
+        : "MAINTENANCE"
     : "MAINTENANCE";
 
   return (
@@ -376,12 +311,6 @@ export function MaintenanceClient({
                         <div className="flex flex-wrap items-center gap-2">
                           <Plate value={v.plateNumber} size="md" />
                           <MaintenanceBadge level={m.level} />
-                          {v.openIssues > 0 && (
-                            <Pill tone="danger">
-                              <ShieldAlert className="h-3 w-3" />
-                              {v.openIssues} masalah
-                            </Pill>
-                          )}
                         </div>
                         <Link href={`/vehicles/${v.id}`} className="mt-2 block truncate text-[15.5px] font-bold text-pine-950 hover:text-pine-700">
                           {v.brand} {v.model}
@@ -529,14 +458,6 @@ export function MaintenanceClient({
           />
         </>
       )}
-      <IssueStatusModal
-        open={issueTarget !== null}
-        onClose={() => setIssueTarget(null)}
-        vehicleId={issueTarget?.vehicleId ?? 0}
-        plateNumber={issueTarget?.plateNumber ?? ""}
-        issue={issueTarget}
-        onSaved={refresh}
-      />
     </div>
   );
 }

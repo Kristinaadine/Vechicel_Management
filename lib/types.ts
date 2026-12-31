@@ -6,9 +6,7 @@ export type VehicleStatus = "ACTIVE" | "IN_SERVICE" | "INACTIVE";
 export type VehicleType = "CAR" | "MOTORCYCLE" | "VAN" | "TRUCK";
 export type DocType = "STNK" | "TAX" | "INSURANCE" | "KIR" | "OTHER";
 export type ServiceType = "PERIODIC" | "REPAIR" | "INSPECTION" | "TIRES" | "OTHER";
-export type IssueSeverity = "LOW" | "MEDIUM" | "HIGH";
-export type IssueStatus = "OPEN" | "IN_REVIEW" | "RESOLVED";
-export type FollowUpCategory = "MAINTENANCE" | "DOCUMENT" | "ISSUE";
+export type FollowUpCategory = "MAINTENANCE" | "DOCUMENT";
 export type FollowUpStatus = "OPEN" | "IN_PROGRESS" | "DONE";
 export type AlertLevel = "OVERDUE" | "DUE_SOON" | "OK" | "UNKNOWN";
 export type HealthLevel = "OVERDUE" | "DUE_SOON" | "OK" | "INACTIVE";
@@ -67,8 +65,6 @@ export interface VehiclePermissions {
   canAddService: boolean;
   canEditService: boolean;
   canManageDocs: boolean;
-  canAddIssue: boolean;
-  canResolveIssue: boolean;
   canManageFollowUps: boolean;
   canSendReminder: boolean;
   canRotateQr: boolean;
@@ -125,26 +121,6 @@ export interface GateLogView {
   recordedBy: number | null;
   recordedByName: string | null;
   recordedAt: string;
-}
-
-export interface IssueView {
-  id: number;
-  vehicleId: number;
-  title: string;
-  description: string;
-  severity: IssueSeverity;
-  status: IssueStatus;
-  reportedBy: number | null;
-  reportedByName: string | null;
-  resolutionNote: string | null;
-  createdAt: string;
-  updatedAt: string;
-  // Enriched fields (present in list views)
-  plateNumber?: string;
-  brand?: string;
-  model?: string;
-  branchId?: number;
-  branchName?: string;
 }
 
 export interface FollowUpView {
@@ -217,7 +193,6 @@ export interface VehicleListItem {
   docsTotal: number;
   docsExpired: number;
   docsDueSoon: number;
-  openIssues: number;
   health: HealthInfo;
 }
 
@@ -229,7 +204,6 @@ export interface VehicleDetail extends VehicleListItem {
   odometerReadings: OdometerReadingView[];
   gateLogs: GateLogView[];
   latestGateLog: GateLogView | null;
-  issues: IssueView[];
   followUps: FollowUpView[];
   scanLogs: ScanLogView[];
 }

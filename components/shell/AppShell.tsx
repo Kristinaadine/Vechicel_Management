@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 import {
-  AlertTriangle,
   BarChart3,
   Bell,
   CarFront,
@@ -60,7 +59,6 @@ const NOTIF_STYLES: Record<string, string> = {
   REPORT: "bg-pine-100 text-pine-700",
   QR: "bg-lime-soft text-pine-800",
   REMINDER: "bg-amber-100 text-amber-700",
-  ISSUE: "bg-rose-100 text-rose-700",
 };
 
 function notifIcon(type: string) {
@@ -75,8 +73,6 @@ function notifIcon(type: string) {
       return BarChart3;
     case "QR":
       return QrCode;
-    case "ISSUE":
-      return AlertTriangle;
     default:
       return Bell;
   }

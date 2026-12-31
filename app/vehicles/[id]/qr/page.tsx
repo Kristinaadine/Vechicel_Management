@@ -150,7 +150,7 @@ export default async function VehicleQrCardPage({ params }: { params: Promise<{ 
                 Pindai untuk melihat passport kendaraan
               </p>
               <p className="mx-auto mt-1.5 max-w-[270px] text-[11.5px] leading-relaxed text-muted">
-                Odometer, jadwal servis, dokumen, dan laporan masalah — selalu data terbaru. Gunakan kamera ponsel atau
+                Odometer, jadwal servis, dan dokumen — selalu data terbaru. Gunakan kamera ponsel atau
                 menu <span className="font-semibold text-pine-900">Scan QR</span> di aplikasi VehiQ.
               </p>
 

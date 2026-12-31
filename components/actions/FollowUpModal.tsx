@@ -15,7 +15,7 @@ import {
 } from "@/lib/labels";
 import type { FollowUpCategory, FollowUpStatus, FollowUpView, UserOption } from "@/lib/types";
 
-const CATEGORIES: FollowUpCategory[] = ["MAINTENANCE", "DOCUMENT", "ISSUE"];
+const CATEGORIES: FollowUpCategory[] = ["MAINTENANCE", "DOCUMENT"];
 const STATUSES: FollowUpStatus[] = ["OPEN", "IN_PROGRESS", "DONE"];
 
 export interface FollowUpVehicleOption {
@@ -140,7 +140,7 @@ export function FollowUpModal({
       description={
         isEdit
           ? `Perbarui status, PIC, atau tenggat untuk ${item?.plateNumber ?? "kendaraan"}.`
-          : "Tetapkan penanggung jawab dan tenggat agar temuan servis, dokumen, atau masalah tidak terlupakan."
+          : "Tetapkan penanggung jawab dan tenggat agar temuan servis atau dokumen tidak terlupakan."
       }
       icon={isEdit ? <PencilLine className="h-5 w-5" /> : <ListChecks className="h-5 w-5" />}
       dismissible={!saving}

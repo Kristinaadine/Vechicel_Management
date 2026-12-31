@@ -38,8 +38,6 @@ import {
 import { DocumentModal } from "@/components/actions/DocumentModal";
 import { FollowUpModal } from "@/components/actions/FollowUpModal";
 import { GateLogModal } from "@/components/actions/GateLogModal";
-import { IssueModal } from "@/components/actions/IssueModal";
-import { IssueStatusModal } from "@/components/actions/IssueStatusModal";
 import { OdometerModal } from "@/components/actions/OdometerModal";
 import { ReminderModal } from "@/components/actions/ReminderModal";
 import { ServiceModal } from "@/components/actions/ServiceModal";
@@ -49,12 +47,10 @@ import {
   DocBadge,
   FollowUpStatusBadge,
   HealthBadge,
-  IssueStatusBadge,
   MaintenanceBadge,
   OwnershipBadge,
   Pill,
   Plate,
-  SeverityBadge,
 } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AlertBanner } from "@/components/ui/Form";
@@ -84,7 +80,6 @@ import type {
   DocumentView,
   FollowUpCategory,
   FollowUpView,
-  IssueView,
   OdometerReadingView,
   ServiceRecordView,
   SessionUser,
@@ -143,8 +138,6 @@ export function VehicleDetailClient({
   const [odoOpen, setOdoOpen] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
-  const [issueOpen, setIssueOpen] = useState(false);
-  const [issueTarget, setIssueTarget] = useState<IssueView | null>(null);
   const [docModal, setDocModal] = useState<{ open: boolean; doc: DocumentView | null }>({ open: false, doc: null });
   const [docDeleteTarget, setDocDeleteTarget] = useState<DocumentView | null>(null);
   const [serviceDeleteTarget, setServiceDeleteTarget] = useState<ServiceRecordView | null>(null);
@@ -157,7 +150,6 @@ export function VehicleDetailClient({
   const [qrUrl, setQrUrl] = useState("");
 
   const refresh = () => router.refresh();
-  const openIssues = vehicle.issues.filter((i) => i.status !== "RESOLVED");
   const activeFollowUps = vehicle.followUps.filter((f) => f.status !== "DONE");
   const doneFollowUps = vehicle.followUps.filter((f) => f.status === "DONE");
 
@@ -260,9 +252,7 @@ export function VehicleDetailClient({
       ? "MAINTENANCE"
       : vehicle.docLevel === "OVERDUE" || vehicle.docLevel === "DUE_SOON"
         ? "DOCUMENT"
-        : openIssues.length > 0
-          ? "ISSUE"
-          : "MAINTENANCE";
+        : "MAINTENANCE";
 
   return (
     <div className="space-y-6">
@@ -993,8 +983,8 @@ export function VehicleDetailClient({
               <ol className="mt-4 space-y-3.5">
                 {[
                   { n: "1", title: "Pindai QR di kendaraan", desc: "Kamera HP membuka tautan passport kendaraan. QR hanya menyimpan token acak — tidak ada data pribadi di dalamnya." },
-                  { n: "2", title: "Data live sesuai hak akses", desc: "Server mencocokkan token dengan kendaraan, memeriksa cabang pengguna, lalu menampilkan odometer, servis, dokumen, dan masalah terkini." },
-                  { n: "3", title: "Perbarui langsung dari lapangan", desc: "Security Gate dapat memperbarui odometer, mencatat servis, dan melaporkan masalah. Setiap aksi tercatat di riwayat scan & audit log." },
+                  { n: "2", title: "Data live sesuai hak akses", desc: "Server mencocokkan token dengan kendaraan, memeriksa cabang pengguna, lalu menampilkan odometer, servis, dan dokumen terkini." },
+                  { n: "3", title: "Perbarui langsung dari lapangan", desc: "Security Gate dapat memperbarui odometer dan mencatat keluar/masuk gerbang. Setiap aksi tercatat di riwayat scan & audit log." },
                   { n: "4", title: "Pengingat & evaluasi otomatis", desc: "Odometer baru langsung dievaluasi terhadap target servis. Jika terlampaui, status berubah overdue dan pengingat dapat dikirim ke cabang." },
                 ].map((s) => (
                   <li key={s.n} className="flex gap-3">
@@ -1079,15 +1069,6 @@ export function VehicleDetailClient({
         lastServiceDate={vehicle.lastServiceDate}
         onSaved={refresh}
       />
-      <IssueModal open={issueOpen} onClose={() => setIssueOpen(false)} vehicleId={vehicle.id} plateNumber={vehicle.plateNumber} onSaved={refresh} />
-      <IssueStatusModal
-        open={issueTarget !== null}
-        onClose={() => setIssueTarget(null)}
-        vehicleId={vehicle.id}
-        plateNumber={vehicle.plateNumber}
-        issue={issueTarget}
-        onSaved={refresh}
-      />
       <DocumentModal
         open={docModal.open}
         onClose={() => setDocModal({ open: false, doc: null })}
@@ -1137,7 +1118,7 @@ export function VehicleDetailClient({
           <div className="space-y-2">
             <p>
               Kendaraan <strong>{vehicle.brand} {vehicle.model}</strong> akan dihapus permanen beserta seluruh dokumen,
-              riwayat servis, odometer, masalah, tindak lanjut, notifikasi, dan log scan terkait.
+              riwayat servis, odometer, tindak lanjut, notifikasi, dan log scan terkait.
             </p>
             <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">Tindakan ini tidak dapat dibatalkan.</p>
           </div>

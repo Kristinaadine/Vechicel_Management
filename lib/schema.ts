@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS branches (
@@ -107,24 +107,10 @@ CREATE TABLE IF NOT EXISTS service_records (
 );
 CREATE INDEX IF NOT EXISTS idx_service_vehicle ON service_records(vehicle_id, service_date);
 
-CREATE TABLE IF NOT EXISTS issues (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL,
-  severity TEXT NOT NULL CHECK (severity IN ('LOW','MEDIUM','HIGH')),
-  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','IN_REVIEW','RESOLVED')),
-  reported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  resolution_note TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_issues_vehicle ON issues(vehicle_id, status);
-
 CREATE TABLE IF NOT EXISTS follow_ups (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
-  category TEXT NOT NULL CHECK (category IN ('MAINTENANCE','DOCUMENT','ISSUE')),
+  category TEXT NOT NULL CHECK (category IN ('MAINTENANCE','DOCUMENT')),
   title TEXT NOT NULL,
   notes TEXT,
   pic_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,

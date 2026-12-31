@@ -2,18 +2,14 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 import {
   FOLLOWUP_STATUS_LABELS,
-  ISSUE_STATUS_LABELS,
   OWNERSHIP_LABELS,
   ROLE_SHORT_LABELS,
-  SEVERITY_LABELS,
 } from "@/lib/labels";
 import { initials } from "@/lib/format";
 import type {
   AlertLevel,
   FollowUpStatus,
   HealthLevel,
-  IssueSeverity,
-  IssueStatus,
   OwnershipType,
   Role,
 } from "@/lib/types";
@@ -174,30 +170,6 @@ export function FollowUpStatusBadge({ status }: { status: FollowUpStatus }) {
       {FOLLOWUP_STATUS_LABELS[status]}
     </Pill>
   );
-}
-
-const ISSUE_TONE: Record<IssueStatus, Tone> = {
-  OPEN: "danger",
-  IN_REVIEW: "warning",
-  RESOLVED: "success",
-};
-
-export function IssueStatusBadge({ status }: { status: IssueStatus }) {
-  return (
-    <Pill tone={ISSUE_TONE[status]} dot>
-      {ISSUE_STATUS_LABELS[status]}
-    </Pill>
-  );
-}
-
-const SEVERITY_TONE: Record<IssueSeverity, Tone> = {
-  HIGH: "danger",
-  MEDIUM: "warning",
-  LOW: "neutral",
-};
-
-export function SeverityBadge({ severity }: { severity: IssueSeverity }) {
-  return <Pill tone={SEVERITY_TONE[severity]}>{SEVERITY_LABELS[severity]}</Pill>;
 }
 
 /** Indonesian license plate chip. */

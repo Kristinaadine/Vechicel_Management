@@ -72,8 +72,6 @@ export function vehiclePermissions(user: UserScope, v: VehicleScope): VehiclePer
         canAddService: true,
         canEditService: true,
         canManageDocs: true,
-        canAddIssue: true,
-        canResolveIssue: true,
         canManageFollowUps: true,
         canSendReminder: true,
         canRotateQr: true,
@@ -87,8 +85,6 @@ export function vehiclePermissions(user: UserScope, v: VehicleScope): VehiclePer
         canAddService: inBranch,
         canEditService: inBranch,
         canManageDocs: inBranch,
-        canAddIssue: inBranch,
-        canResolveIssue: inBranch,
         canManageFollowUps: inBranch,
         canSendReminder: inBranch,
         canRotateQr: false,
@@ -102,8 +98,6 @@ export function vehiclePermissions(user: UserScope, v: VehicleScope): VehiclePer
         canAddService: false,
         canEditService: false,
         canManageDocs: false,
-        canAddIssue: false,
-        canResolveIssue: false,
         canManageFollowUps: false,
         canSendReminder: false,
         canRotateQr: false,
@@ -117,8 +111,6 @@ export function vehiclePermissions(user: UserScope, v: VehicleScope): VehiclePer
         canAddService: false,
         canEditService: false,
         canManageDocs: false,
-        canAddIssue: false,
-        canResolveIssue: false,
         canManageFollowUps: false,
         canSendReminder: false,
         canRotateQr: false,
@@ -144,7 +136,7 @@ export function getPortalDescription(role: Role): string {
     case "ADMIN":
       return "Kelola seluruh data kendaraan, dokumen, servis, QR, dan pengguna.";
     case "GATE":
-      return "Identifikasi kendaraan lewat QR, perbarui odometer, dan laporkan masalah.";
+      return "Identifikasi kendaraan lewat QR, perbarui odometer, dan catat keluar/masuk gerbang.";
     case "BRANCH_ADMIN":
       return "Kelola kendaraan, dokumen, dan tindak lanjut di cabang Anda.";
     case "MANAGEMENT":

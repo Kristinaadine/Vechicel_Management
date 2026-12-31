@@ -52,7 +52,6 @@ function fleetRows(vehicles: VehicleListItem[]): unknown[][] {
     v.docsTotal,
     v.docsDueSoon,
     v.docsExpired,
-    v.openIssues,
     v.notes ?? "",
   ]);
 }
@@ -117,7 +116,6 @@ export async function GET(req: NextRequest) {
           "Total Dokumen",
           "Dokumen Jatuh Tempo Dekat",
           "Dokumen Kedaluwarsa",
-          "Masalah Terbuka",
           "Catatan",
         ],
         fleetRows(vehicles),
@@ -142,7 +140,6 @@ export async function GET(req: NextRequest) {
           "Keterangan",
           "Servis Terakhir",
           "Tindak Lanjut Aktif",
-          "Masalah Terbuka",
         ],
         [...vehicles]
           .sort((a, b) => {
@@ -164,7 +161,6 @@ export async function GET(req: NextRequest) {
             v.maintenance.reason,
             v.lastServiceDate ?? "",
             activeByVehicle.get(v.id) ?? 0,
-            v.openIssues,
           ]),
       );
     } else if (type === "documents") {

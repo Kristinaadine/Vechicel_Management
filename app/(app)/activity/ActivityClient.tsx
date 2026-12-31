@@ -128,7 +128,7 @@ export function ActivityClient({ logs }: { logs: ActivityLogView[] }) {
           </>
         }
         title="Log Aktivitas"
-        description="Jejak audit seluruh perubahan data kendaraan, servis, odometer, dokumen, masalah, tindak lanjut, pengingat, dan pemindaian QR. Waktu ditampilkan dalam WIB."
+        description="Jejak audit seluruh perubahan data kendaraan, servis, odometer, dokumen, tindak lanjut, pengingat, dan pemindaian QR. Waktu ditampilkan dalam WIB."
       />
 
       {/* Category tabs */}

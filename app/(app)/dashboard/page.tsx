@@ -390,12 +390,12 @@ export default async function DashboardPage() {
                   <h2 className="text-[15px] font-bold text-pine-950">Alur kerja lapangan</h2>
                   <p className="mt-1 text-xs leading-relaxed text-muted">
                     Pindai QR di kendaraan operasional untuk membuka passport kendaraan, lalu perbarui odometer atau
-                    catat servis dan masalah langsung dari HP.
+                    catat servis langsung dari HP.
                   </p>
                   <ol className="mt-4 grid gap-3 sm:grid-cols-3">
                     {[
                       { icon: QrCode, title: "1. Pindai QR", desc: "Arahkan kamera ke stiker QR di kendaraan." },
-                      { icon: Wrench, title: "2. Update data", desc: "Isi odometer, catat servis, atau lapor masalah." },
+                      { icon: Wrench, title: "2. Update data", desc: "Isi odometer atau catat servis." },
                       { icon: BellRing, title: "3. Tim tahu", desc: "Admin cabang langsung menerima notifikasi." },
                     ].map((s) => (
                       <li key={s.title} className="rounded-xl border border-line bg-[#fafbf8] px-3.5 py-3">

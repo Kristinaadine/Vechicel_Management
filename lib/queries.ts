@@ -16,9 +16,6 @@ import type {
   GateDirection,
   GateLogView,
   HealthInfo,
-  IssueSeverity,
-  IssueStatus,
-  IssueView,
   NotificationView,
   OdometerReadingView,
   OwnershipType,
@@ -111,25 +108,6 @@ interface ReadingRow {
   created_at: string;
 }
 
-interface IssueRow {
-  id: number;
-  vehicle_id: number;
-  title: string;
-  description: string;
-  severity: IssueSeverity;
-  status: IssueStatus;
-  reported_by: number | null;
-  reported_by_name: string | null;
-  resolution_note: string | null;
-  created_at: string;
-  updated_at: string;
-  plate_number?: string;
-  brand?: string;
-  model?: string;
-  branch_id?: number;
-  branch_name?: string;
-}
-
 interface FollowUpRow {
   id: number;
   vehicle_id: number;
@@ -178,11 +156,7 @@ function mapDocRow(r: DocRow): DocumentView {
   });
 }
 
-function buildListItem(
-  row: VehicleRow,
-  docs: DocumentView[],
-  openIssues: number,
-): VehicleListItem {
+function buildListItem(row: VehicleRow, docs: DocumentView[]): VehicleListItem {
   const maintenance = computeMaintenance({
     currentOdometer: Number(row.current_odometer),
     lastServiceOdometer: row.last_service_odometer === null ? null : Number(row.last_service_odometer),
@@ -225,7 +199,6 @@ function buildListItem(
     docsTotal: docs.length,
     docsExpired: docs.filter((d) => d.level === "OVERDUE").length,
     docsDueSoon: docs.filter((d) => d.level === "DUE_SOON").length,
-    openIssues,
     health,
   };
 }
@@ -286,12 +259,7 @@ export function listVehicles(user: SessionUser): VehicleListItem[] {
     docsByVehicle.set(doc.vehicleId, list);
   }
 
-  const openIssueRows = db
-    .prepare("SELECT vehicle_id, COUNT(*) AS c FROM issues WHERE status != 'RESOLVED' GROUP BY vehicle_id")
-    .all() as unknown as { vehicle_id: number; c: number }[];
-  const openIssueMap = new Map(openIssueRows.map((r) => [Number(r.vehicle_id), Number(r.c)]));
-
-  return rows.map((row) => buildListItem(row, docsByVehicle.get(Number(row.id)) ?? [], openIssueMap.get(Number(row.id)) ?? 0));
+  return rows.map((row) => buildListItem(row, docsByVehicle.get(Number(row.id)) ?? []));
 }
 
 function mapServiceRow(r: ServiceRow): ServiceRecordView {
@@ -321,31 +289,6 @@ function mapReadingRow(r: ReadingRow): OdometerReadingView {
     recordedByName: r.recorded_by_name,
     notes: r.notes,
     createdAt: r.created_at,
-  };
-}
-
-function mapIssueRow(r: IssueRow): IssueView {
-  return {
-    id: Number(r.id),
-    vehicleId: Number(r.vehicle_id),
-    title: r.title,
-    description: r.description,
-    severity: r.severity,
-    status: r.status,
-    reportedBy: r.reported_by === null ? null : Number(r.reported_by),
-    reportedByName: r.reported_by_name,
-    resolutionNote: r.resolution_note,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-    ...(r.plate_number !== undefined
-      ? {
-          plateNumber: r.plate_number,
-          brand: r.brand,
-          model: r.model,
-          branchId: r.branch_id === undefined ? undefined : Number(r.branch_id),
-          branchName: r.branch_name,
-        }
-      : {}),
   };
 }
 
@@ -417,7 +360,6 @@ export function getVehicleDetail(user: SessionUser, vehicleId: number): VehicleD
       .all(vehicleId) as unknown as ReadingRow[]
   ).map(mapReadingRow);
 
-  const issues = listIssues(user, { vehicleId });
   const followUps = listFollowUps(user, { vehicleId });
   const scanLogs = (
     db
@@ -470,7 +412,7 @@ export function getVehicleDetail(user: SessionUser, vehicleId: number): VehicleD
     }),
   );
 
-  const base = buildListItem(row, docs, issues.filter((i) => i.status !== "RESOLVED").length);
+  const base = buildListItem(row, docs);
   return {
     ...base,
     qrToken: row.qr_token,
@@ -483,7 +425,6 @@ export function getVehicleDetail(user: SessionUser, vehicleId: number): VehicleD
     odometerReadings,
     gateLogs,
     latestGateLog: gateLogs[0] ?? null,
-    issues,
     followUps,
     scanLogs,
   };
@@ -497,7 +438,7 @@ export function getVehicleByToken(user: SessionUser, token: string): VehicleDeta
 }
 
 // ---------------------------------------------------------------------------
-// Documents, issues, follow-ups
+// Documents and follow-ups
 // ---------------------------------------------------------------------------
 
 export function listDocuments(user: SessionUser): DocumentWithVehicle[] {
@@ -535,29 +476,6 @@ export function listDocuments(user: SessionUser): DocumentWithVehicle[] {
     assignedUserName: r.assigned_user_name,
     vehicleCurrentOdometer: Number(r.vehicle_current_odometer),
   }));
-}
-
-export function listIssues(user: SessionUser, opts?: { vehicleId?: number }): IssueView[] {
-  const db = getDb();
-  const scope = scopeClause(user);
-  const params = [...scope.params];
-  let where = scope.sql;
-  if (opts?.vehicleId !== undefined) {
-    where += `${where ? " AND" : " WHERE"} i.vehicle_id = ?`;
-    params.push(opts.vehicleId);
-  }
-  const rows = db
-    .prepare(
-      `SELECT i.*, u.name AS reported_by_name, v.plate_number, v.brand, v.model, v.branch_id, b.name AS branch_name
-       FROM issues i
-       JOIN vehicles v ON v.id = i.vehicle_id
-       JOIN branches b ON b.id = v.branch_id
-       LEFT JOIN users u ON u.id = i.reported_by
-       ${where}
-       ORDER BY CASE i.status WHEN 'OPEN' THEN 0 WHEN 'IN_REVIEW' THEN 1 ELSE 2 END, i.created_at DESC`,
-    )
-    .all(...params) as unknown as IssueRow[];
-  return rows.map(mapIssueRow);
 }
 
 export function listFollowUps(user: SessionUser, opts?: { vehicleId?: number }): FollowUpView[] {

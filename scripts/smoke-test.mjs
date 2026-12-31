@@ -286,11 +286,6 @@ async function main() {
   const mgmtDelete = await call(mgmt, "DELETE", `/api/vehicles/${jktOp.id}`);
   check("Management DELETE kendaraan → 403", mgmtDelete.status === 403, snippet(mgmtDelete));
 
-  const mgmtIssue = await call(mgmt, "POST", `/api/vehicles/${jktOp.id}/issues`, {
-    body: { title: "Tidak boleh", description: "Management tidak boleh melaporkan masalah.", severity: "LOW" },
-  });
-  check("Management laporkan masalah → 403 (modul lama, dihapus di tiket 02)", mgmtIssue.status === 403, snippet(mgmtIssue));
-
   const mgmtFollowUp = await call(mgmt, "POST", "/api/follow-ups", {
     body: { vehicleId: jktOp.id, category: "MAINTENANCE", title: "Tidak boleh" },
   });
@@ -430,8 +425,8 @@ async function main() {
       scanToken.data?.vehicle?.documents?.length === 1 &&
       scanToken.data?.vehicle?.perms?.canEdit === false &&
       scanToken.data?.vehicle?.perms?.canRecordGateLog === false &&
-      scanToken.data?.vehicle?.perms?.canAddIssue === false &&
-      scanToken.data?.vehicle?.perms?.canResolveIssue === false &&
+      !("canAddIssue" in (scanToken.data?.vehicle?.perms ?? {})) &&
+      !("canResolveIssue" in (scanToken.data?.vehicle?.perms ?? {})) &&
       scanToken.data?.vehicle?.perms?.canManageFollowUps === false &&
       scanToken.data?.vehicle?.perms?.canSendReminder === false,
     snippet(scanToken),
@@ -629,7 +624,9 @@ async function main() {
       passportDetail.data?.vehicle?.latestGateLog?.driverName === "Budi Santoso" &&
       passportDetail.data?.vehicle?.gateLogs?.length === 2 &&
       passportDetail.data?.vehicle?.gateLogs?.some((g) => g.direction === "OUT" && g.odometer === 10700) === true &&
-      passportDetail.data?.vehicle?.gateLogs?.some((g) => g.direction === "IN" && g.odometer === 10750) === true,
+      passportDetail.data?.vehicle?.gateLogs?.some((g) => g.direction === "IN" && g.odometer === 10750) === true &&
+      !("issues" in (passportDetail.data?.vehicle ?? {})) &&
+      !("openIssues" in (passportDetail.data?.vehicle ?? {})),
     `status=${passportDetail.status} latest=${passportDetail.data?.vehicle?.latestGateLog?.direction} logs=${passportDetail.data?.vehicle?.gateLogs?.length}`,
   );
 
@@ -710,7 +707,82 @@ async function main() {
   );
 
   // -------------------------------------------------------------------------
-  section("10. Pengingat (notifikasi in-app)");
+  section("10. Modul Masalah sudah dihapus");
+  // -------------------------------------------------------------------------
+  const issueRequests = [
+    ["GET", `/api/vehicles/${vehicleId}/issues`, undefined],
+    ["POST", `/api/vehicles/${vehicleId}/issues`, { title: "Smoke masalah", description: "Tidak boleh ada lagi endpoint Masalah.", severity: "LOW" }],
+    ["PATCH", `/api/vehicles/${vehicleId}/issues/1`, { status: "RESOLVED", resolutionNote: "Tidak berlaku" }],
+    ["DELETE", `/api/vehicles/${vehicleId}/issues/1`, undefined],
+    ["POST", `/api/vehicles/${vehicleId}/issues/1/reminders`, { category: "ISSUE", message: "Tidak berlaku" }],
+  ];
+  for (const [method, path, body] of issueRequests) {
+    const res = await call(admin, method, path, body === undefined ? {} : { body });
+    check(`${method} ${path} → 404 (endpoint Masalah dihapus)`, res.status === 404, snippet(res));
+  }
+
+  const issueReminder = await call(admin, "POST", `/api/vehicles/${vehicleId}/reminders`, {
+    body: { category: "ISSUE", message: "Kategori masalah sudah tidak ada." },
+  });
+  check(
+    "Pengingat kategori ISSUE ditolak validasi → 400 field category",
+    issueReminder.status === 400 && issueReminder.data?.field === "category",
+    snippet(issueReminder),
+  );
+
+  const detailShape = await call(admin, "GET", `/api/vehicles/${vehicleId}`);
+  const detailVehicle = detailShape.data?.vehicle ?? {};
+  check(
+    "Detail kendaraan tidak memuat issues, openIssues, atau izin khusus Masalah",
+    detailShape.status === 200 &&
+      !("issues" in detailVehicle) &&
+      !("openIssues" in detailVehicle) &&
+      !("canAddIssue" in (detailVehicle.perms ?? {})) &&
+      !("canResolveIssue" in (detailVehicle.perms ?? {})),
+    `status=${detailShape.status} keys=${Object.keys(detailVehicle).join(", ")}`,
+  );
+
+  const listShape = await call(admin, "GET", "/api/vehicles");
+  check(
+    "Daftar kendaraan tidak memuat field openIssues",
+    listShape.status === 200 &&
+      (listShape.data?.vehicles?.length ?? 0) > 0 &&
+      listShape.data.vehicles.every((v) => !("openIssues" in v)),
+    `count=${listShape.data?.vehicles?.length}`,
+  );
+
+  const issueFreePages = [
+    { jar: admin, path: "/dashboard", label: "Admin /dashboard" },
+    { jar: admin, path: "/vehicles", label: "Admin /vehicles" },
+    { jar: admin, path: `/vehicles/${vehicleId}`, label: "Admin detail kendaraan" },
+    { jar: admin, path: "/maintenance", label: "Admin /maintenance" },
+    { jar: admin, path: "/documents", label: "Admin /documents" },
+    { jar: admin, path: "/reports", label: "Admin /reports" },
+    { jar: admin, path: "/activity", label: "Admin /activity" },
+    { jar: gate, path: `/scan/${qrToken}`, label: "Gate /scan/[token]" },
+  ];
+  for (const page of issueFreePages) {
+    const res = await call(page.jar, "GET", page.path);
+    check(
+      `${page.label} → 200 tanpa teks/tautan Masalah`,
+      res.status === 200 && !/\bmasalah\b/i.test(res.text) && !res.text.includes("/issues") && !res.text.includes("tab=masalah"),
+      `status=${res.status} hasMasalah=${/\bmasalah\b/i.test(res.text)} hasIssues=${res.text.includes("/issues")}`,
+    );
+  }
+
+  const notifForIssueCheck = [gate, branch, mgmt];
+  let issueNotifFound = false;
+  for (const jar of notifForIssueCheck) {
+    const res = await call(jar, "GET", "/api/notifications");
+    const list = res.data?.notifications ?? [];
+    if (list.some((n) => n.type === "ISSUE" || String(n.link ?? "").includes("tab=masalah") || String(n.link ?? "").includes("/issues"))) {
+      issueNotifFound = true;
+    }
+  }
+  check("Notifikasi tidak memuat tipe atau tautan Masalah", !issueNotifFound);
+
+  // -------------------------------------------------------------------------
+  section("11. Pengingat (notifikasi in-app)");
   // -------------------------------------------------------------------------
   const gateReminder = await call(gate, "POST", `/api/vehicles/${vehicleId}/reminders`, {
     body: { category: "MAINTENANCE", message: "Tidak boleh." },
@@ -744,7 +816,7 @@ async function main() {
   );
 
   // -------------------------------------------------------------------------
-  section("11. Rotasi QR");
+  section("12. Rotasi QR");
   // -------------------------------------------------------------------------
   const gateRotate = await call(gate, "POST", `/api/vehicles/${vehicleId}/rotate-qr`);
   check("Gate rotasi QR → 403", gateRotate.status === 403, snippet(gateRotate));
@@ -781,7 +853,7 @@ async function main() {
   );
 
   // -------------------------------------------------------------------------
-  section("12. Ekspor CSV & laporan");
+  section("13. Ekspor CSV & laporan");
   // -------------------------------------------------------------------------
   const exportTypes = [
     { type: "fleet", marker: newPlate },
@@ -792,13 +864,14 @@ async function main() {
     const res = await call(mgmt, "GET", `/api/reports/export?type=${ex.type}`, { raw: true });
     const hasBom = res.bytes.length >= 3 && res.bytes[0] === 0xef && res.bytes[1] === 0xbb && res.bytes[2] === 0xbf;
     check(
-      `Management ekspor ${ex.type}.csv → 200, text/csv, UTF-8 BOM, memuat kendaraan uji`,
+      `Management ekspor ${ex.type}.csv → 200, text/csv, UTF-8 BOM, memuat kendaraan uji & bersih dari Masalah`,
       res.status === 200 &&
         String(res.headers.get("content-type") || "").startsWith("text/csv") &&
         String(res.headers.get("content-disposition") || "").includes("attachment") &&
         hasBom &&
-        res.text.includes(ex.marker),
-      `status=${res.status} type=${res.headers.get("content-type")} bom=${hasBom} size=${res.bytes.length}`,
+        res.text.includes(ex.marker) &&
+        !/\bmasalah\b/i.test(res.text),
+      `status=${res.status} type=${res.headers.get("content-type")} bom=${hasBom} size=${res.bytes.length} hasMasalah=${/\bmasalah\b/i.test(res.text)}`,
     );
   }
   const adminExport = await call(admin, "GET", "/api/reports/export?type=fleet", { raw: true });
@@ -816,7 +889,7 @@ async function main() {
   check("Gate GET /api/users → 403", usersGate.status === 403, snippet(usersGate));
 
   // -------------------------------------------------------------------------
-  section("13. Halaman (SSR) & guard peran");
+  section("14. Halaman (SSR) & guard peran");
   // -------------------------------------------------------------------------
   const pageChecks = [
     { jar: gate, path: "/dashboard", label: "Gate /dashboard", status: 200 },
@@ -881,7 +954,7 @@ async function main() {
   check("Rute tidak dikenal → 404 dengan halaman kustom", notFoundPage.status === 404 && notFoundPage.text.includes("tidak ditemukan"), `status=${notFoundPage.status}`);
 
   // -------------------------------------------------------------------------
-  section("14. Hapus catatan servis (recompute jadwal) & bersih-bersih");
+  section("15. Hapus catatan servis (recompute jadwal) & bersih-bersih");
   // -------------------------------------------------------------------------
   const delService = await call(branch, "DELETE", `/api/vehicles/${vehicleId}/services/${serviceId}`);
   const detailAfterDelService = await call(branch, "GET", `/api/vehicles/${vehicleId}`);
@@ -934,7 +1007,7 @@ async function main() {
   check("Jumlah kendaraan kembali ke 73", afterDeleteCount.data?.vehicles?.length === 73, `count=${afterDeleteCount.data?.vehicles?.length}`);
 
   // -------------------------------------------------------------------------
-  section("15. Logout");
+  section("16. Logout");
   // -------------------------------------------------------------------------
   const logout = await call(gate, "POST", "/api/auth/logout");
   check("POST /api/auth/logout → 200 & cookie sesi dihapus", logout.status === 200 && logout.data?.ok === true, snippet(logout));

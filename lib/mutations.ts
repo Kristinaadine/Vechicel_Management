@@ -13,7 +13,6 @@ import {
   DOC_TYPE_LABELS,
   FOLLOWUP_CATEGORY_LABELS,
   FOLLOWUP_STATUS_LABELS,
-  ISSUE_STATUS_LABELS,
 } from "./labels";
 import { canCreateVehicle, canEditFollowUp, canManageOwnFollowUps, vehiclePermissions } from "./permissions";
 import { findDuplicatePlate } from "./queries";
@@ -21,7 +20,6 @@ import type {
   DocType,
   FollowUpCategory,
   FollowUpStatus,
-  IssueStatus,
   OwnershipType,
   ServiceType,
   SessionUser,
@@ -203,9 +201,8 @@ const VEHICLE_TYPES = ["CAR", "MOTORCYCLE", "VAN", "TRUCK"] as const;
 const OWNERSHIP_TYPES = ["PERSONAL", "OPERATIONAL", "LOGISTIC"] as const;
 const VEHICLE_STATUSES = ["ACTIVE", "IN_SERVICE", "INACTIVE"] as const;
 const SERVICE_TYPES = ["PERIODIC", "REPAIR", "INSPECTION", "TIRES", "OTHER"] as const;
-const SEVERITIES = ["LOW", "MEDIUM", "HIGH"] as const;
-const ISSUE_STATUSES = ["OPEN", "IN_REVIEW", "RESOLVED"] as const;
-const FOLLOWUP_CATEGORIES = ["MAINTENANCE", "DOCUMENT", "ISSUE"] as const;
+const FOLLOWUP_CATEGORIES = ["MAINTENANCE", "DOCUMENT"] as const;
+const REMINDER_CATEGORIES = ["MAINTENANCE", "DOCUMENT"] as const;
 const FOLLOWUP_STATUSES = ["OPEN", "IN_PROGRESS", "DONE"] as const;
 
 const docInputSchema = z.object({
@@ -330,17 +327,6 @@ const documentSchema = z.object({
   notes: nullableText(200, "Catatan dokumen"),
 });
 
-const issueCreateSchema = z.object({
-  title: z.string().trim().min(4, "Judul masalah minimal 4 karakter.").max(120, "Judul maksimal 120 karakter."),
-  description: z.string().trim().min(10, "Deskripsi masalah minimal 10 karakter.").max(1500, "Deskripsi maksimal 1.500 karakter."),
-  severity: z.enum(SEVERITIES, { errorMap: () => ({ message: "Tingkat keparahan tidak valid." }) }),
-});
-
-const issueUpdateSchema = z.object({
-  status: z.enum(ISSUE_STATUSES, { errorMap: () => ({ message: "Status masalah tidak valid." }) }),
-  resolutionNote: nullableText(1000, "Catatan penyelesaian"),
-});
-
 const followUpBaseSchema = z.object({
   category: z.enum(FOLLOWUP_CATEGORIES, { errorMap: () => ({ message: "Kategori tindak lanjut tidak valid." }) }),
   title: z.string().trim().min(4, "Judul tindak lanjut minimal 4 karakter.").max(120, "Judul maksimal 120 karakter."),
@@ -358,7 +344,11 @@ const followUpUpdateSchema = followUpBaseSchema;
 
 const reminderSchema = z.object({
   vehicleId: z.coerce.number().int().positive(),
-  category: z.enum(FOLLOWUP_CATEGORIES).default("MAINTENANCE"),
+  category: z
+    .enum(REMINDER_CATEGORIES, {
+      errorMap: () => ({ message: "Kategori pengingat tidak valid. Gunakan MAINTENANCE atau DOCUMENT." }),
+    })
+    .default("MAINTENANCE"),
   message: nullableText(400, "Pesan pengingat"),
 });
 
@@ -1020,85 +1010,6 @@ export function deleteDocument(actor: SessionUser, vehicleId: number, documentId
 }
 
 // ---------------------------------------------------------------------------
-// Issues
-// ---------------------------------------------------------------------------
-
-export function createIssue(actor: SessionUser, vehicleId: number, raw: unknown): { id: number } {
-  const v = getVehicleGuard(vehicleId);
-  if (!getPerms(actor, v).canAddIssue) throw new ForbiddenError("Anda tidak memiliki izin melaporkan masalah untuk kendaraan ini.");
-  const input = parse(issueCreateSchema, raw);
-  const db = getDb();
-  const now = nowIso();
-  const res = db
-    .prepare(
-      `INSERT INTO issues (vehicle_id, title, description, severity, status, reported_by, resolution_note, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'OPEN', ?, NULL, ?, ?)`,
-    )
-    .run(vehicleId, input.title, input.description, input.severity, actor.id, now, now);
-  const id = Number(res.lastInsertRowid);
-  logActivity(actor, "issue.create", "issue", id, vehicleId, `Masalah baru dilaporkan untuk ${v.plate_number}: ${input.title}.`, now);
-
-  // Notify branch admins of the vehicle's branch (except the reporter).
-  const recipients = db
-    .prepare("SELECT id FROM users WHERE branch_id = ? AND role = 'BRANCH_ADMIN' AND id != ?")
-    .all(v.branch_id, actor.id) as { id: number }[];
-  for (const r of recipients) {
-    notify(
-      Number(r.id),
-      vehicleId,
-      `Masalah baru: ${v.plate_number}`,
-      `${actor.name} melaporkan "${input.title}" (${input.severity === "HIGH" ? "prioritas tinggi" : input.severity === "MEDIUM" ? "prioritas sedang" : "prioritas rendah"}).`,
-      "ISSUE",
-      `/vehicles/${vehicleId}?tab=masalah`,
-    );
-  }
-  return { id };
-}
-
-export function updateIssue(actor: SessionUser, vehicleId: number, issueId: number, raw: unknown): { id: number; status: IssueStatus } {
-  const v = getVehicleGuard(vehicleId);
-  if (!getPerms(actor, v).canResolveIssue) throw new ForbiddenError("Anda tidak memiliki izin memperbarui status masalah.");
-  const input = parse(issueUpdateSchema, raw);
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT * FROM issues WHERE id = ? AND vehicle_id = ?")
-    .get(issueId, vehicleId) as
-    | { id: number; title: string; status: IssueStatus; reported_by: number | null }
-    | undefined;
-  if (!existing) throw new NotFoundError("Laporan masalah tidak ditemukan.");
-  if (input.status === "RESOLVED" && (!input.resolutionNote || input.resolutionNote.length < 3)) {
-    throw new ValidationError("Catatan penyelesaian wajib diisi saat menandai masalah selesai.", { field: "resolutionNote" });
-  }
-  const now = nowIso();
-  db.prepare("UPDATE issues SET status = ?, resolution_note = ?, updated_at = ? WHERE id = ?").run(
-    input.status,
-    input.status === "RESOLVED" ? input.resolutionNote : null,
-    now,
-    issueId,
-  );
-  logActivity(
-    actor,
-    "issue.update",
-    "issue",
-    issueId,
-    vehicleId,
-    `Status masalah ${v.plate_number} "${existing.title}" diubah menjadi ${ISSUE_STATUS_LABELS[input.status]}.`,
-    now,
-  );
-  if (existing.status !== input.status && existing.reported_by && Number(existing.reported_by) !== actor.id) {
-    notify(
-      Number(existing.reported_by),
-      vehicleId,
-      `Status masalah diperbarui: ${v.plate_number}`,
-      `${actor.name} mengubah status "${existing.title}" menjadi ${ISSUE_STATUS_LABELS[input.status]}.`,
-      "ISSUE",
-      `/vehicles/${vehicleId}?tab=masalah`,
-    );
-  }
-  return { id: issueId, status: input.status };
-}
-
-// ---------------------------------------------------------------------------
 // Follow-ups
 // ---------------------------------------------------------------------------
 
@@ -1233,7 +1144,7 @@ export function sendReminder(actor: SessionUser, raw: unknown): { recipients: nu
     message =
       input.message ||
       `${v.plate_number} — ${m.reason}. Odometer saat ini ${formatNumber(v.current_odometer)} km. Mohon segera ditindaklanjuti.`;
-  } else if (input.category === "DOCUMENT") {
+  } else {
     const docs = (
       db.prepare("SELECT * FROM documents WHERE vehicle_id = ? ORDER BY expiry_date ASC").all(input.vehicleId) as unknown as {
         id: number;
@@ -1274,16 +1185,6 @@ export function sendReminder(actor: SessionUser, raw: unknown): { recipients: nu
       (alerts.length > 0
         ? `${v.plate_number} — ${alerts.join("; ")}. Mohon segera diperbarui.`
         : `${v.plate_number} — seluruh dokumen masih dalam masa berlaku. Mohon cek berkala.`);
-  } else {
-    const openIssues = db
-      .prepare("SELECT title FROM issues WHERE vehicle_id = ? AND status != 'RESOLVED' ORDER BY created_at DESC")
-      .all(input.vehicleId) as { title: string }[];
-    title = `Pengingat masalah: ${v.plate_number}`;
-    message =
-      input.message ||
-      (openIssues.length > 0
-        ? `${v.plate_number} — ${openIssues.length} masalah belum selesai: ${openIssues.map((i) => i.title).join("; ")}. Mohon ditinjau.`
-        : `${v.plate_number} — tidak ada masalah terbuka.`);
   }
 
   // Recipients: branch admins + gate of the vehicle's branch, excluding actor. Fallback to admins.

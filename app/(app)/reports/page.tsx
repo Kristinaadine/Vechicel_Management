@@ -37,9 +37,9 @@ const EXPORTS = [
   {
     type: "maintenance",
     title: "Laporan Pemeliharaan",
-    desc: "Prioritas servis: odometer vs target, sisa km & hari, status servis, servis terakhir, tindak lanjut aktif, dan masalah terbuka.",
+    desc: "Prioritas servis: odometer vs target, sisa km & hari, status servis, servis terakhir, dan tindak lanjut aktif.",
     icon: Wrench,
-    columns: "15 kolom",
+    columns: "14 kolom",
   },
   {
     type: "documents",

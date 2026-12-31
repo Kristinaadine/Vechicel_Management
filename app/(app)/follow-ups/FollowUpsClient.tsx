@@ -50,12 +50,11 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "ALL", label: "Semua" },
 ];
 
-const CATEGORIES: FollowUpCategory[] = ["MAINTENANCE", "DOCUMENT", "ISSUE"];
+const CATEGORIES: FollowUpCategory[] = ["MAINTENANCE", "DOCUMENT"];
 
-const CATEGORY_TONE: Record<FollowUpCategory, "info" | "warning" | "violet"> = {
+const CATEGORY_TONE: Record<FollowUpCategory, "info" | "warning"> = {
   MAINTENANCE: "info",
   DOCUMENT: "warning",
-  ISSUE: "violet",
 };
 
 export function FollowUpsClient({
@@ -184,7 +183,7 @@ export function FollowUpsClient({
           </>
         }
         title="Tindak Lanjut"
-        description="Tugas perbaikan, pembaruan dokumen, dan penanganan masalah beserta PIC dan tenggat waktunya. Tim menerima notifikasi in-app saat tugas dibuat atau diperbarui."
+        description="Tugas perbaikan dan pembaruan dokumen beserta PIC dan tenggat waktunya. Tim menerima notifikasi in-app saat tugas dibuat atau diperbarui."
         actions={
           canAny ? (
             <Button variant="primary" size="md" onClick={() => setModal({ open: true, item: null })}>
@@ -343,7 +342,7 @@ export function FollowUpsClient({
             description={
               followUps.length === 0
                 ? canCreate
-                  ? "Buat tindak lanjut untuk menugaskan PIC dan tenggat atas temuan servis, dokumen, atau masalah kendaraan."
+                  ? "Buat tindak lanjut untuk menugaskan PIC dan tenggat atas temuan servis atau dokumen kendaraan."
                   : "Tindak lanjut yang dibuat oleh admin cabang atau manajemen akan tampil di sini."
                 : tab === "active" && counts.active === 0
                   ? "Tidak ada tugas aktif dalam cakupan Anda. Lihat tab Selesai untuk riwayat tugas yang sudah dituntaskan."

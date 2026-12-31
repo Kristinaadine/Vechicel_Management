@@ -14,7 +14,6 @@ import type { FollowUpCategory } from "@/lib/types";
 const CATEGORIES: { value: FollowUpCategory; desc: string }[] = [
   { value: "MAINTENANCE", desc: "Jadwal servis & odometer" },
   { value: "DOCUMENT", desc: "Dokumen segera habis / kedaluwarsa" },
-  { value: "ISSUE", desc: "Masalah kendaraan yang belum selesai" },
 ];
 
 export function ReminderModal({
@@ -94,7 +93,7 @@ export function ReminderModal({
 
         <div>
           <p className="field-label">Kategori pengingat</p>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {CATEGORIES.map((c) => {
               const active = category === c.value;
               return (
