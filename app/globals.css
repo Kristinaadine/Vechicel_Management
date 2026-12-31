@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-pine-50: #f0f6f4;
+  --color-pine-100: #dcebe6;
+  --color-pine-200: #bcd8d0;
+  --color-pine-300: #8fbfb3;
+  --color-pine-400: #5ea092;
+  --color-pine-500: #3d8375;
+  --color-pine-600: #2c6a5e;
+  --color-pine-700: #24544c;
+  --color-pine-800: #1a413d;
+  --color-pine-900: #0e2a2b;
+  --color-pine-950: #071b1c;
+
+  --color-lime-accent: #c8f169;
+  --color-lime-soft: #eaf9c8;
+  --color-paper: #f4f6f2;
+  --color-line: #e3e8e1;
+  --color-ink: #122627;
+  --color-muted: #647570;
+
+  --shadow-card: 0 1px 2px rgba(14, 42, 43, 0.03), 0 14px 34px -22px rgba(14, 42, 43, 0.22);
+  --shadow-float: 0 24px 60px -20px rgba(7, 27, 28, 0.35);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv02", "cv03", "cv04", "ss01";
+  }
+
+  ::selection {
+    background: #c8f169;
+    color: #071b1c;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0.55;
+    cursor: pointer;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5cf;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #a9b7b0;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-[#e3e8e1] bg-white;
+    box-shadow: var(--shadow-card);
+  }
+
+  .input-base {
+    @apply h-11 w-full rounded-xl border border-[#d9e1da] bg-white px-3.5 text-sm font-medium text-pine-950 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-pine-600 focus:ring-4 focus:ring-pine-600/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400;
+  }
+
+  .select-base {
+    @apply h-11 w-full cursor-pointer appearance-none rounded-xl border border-[#d9e1da] bg-white bg-[length:16px_16px] bg-[right_0.85rem_center] bg-no-repeat pl-3.5 pr-9 text-sm font-medium text-pine-950 outline-none transition focus:border-pine-600 focus:ring-4 focus:ring-pine-600/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23647570' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  .textarea-base {
+    @apply w-full rounded-xl border border-[#d9e1da] bg-white px-3.5 py-3 text-sm font-medium text-pine-950 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-pine-600 focus:ring-4 focus:ring-pine-600/10 disabled:cursor-not-allowed disabled:bg-slate-50;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-semibold text-pine-900;
+  }
+
+  .field-hint {
+    @apply mt-1.5 text-xs leading-relaxed text-muted;
+  }
+
+  .field-error {
+    @apply mt-1.5 text-xs font-medium text-rose-600;
+  }
+
+  .table-wrap {
+    @apply overflow-x-auto;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .data-table thead th {
+    @apply whitespace-nowrap border-b border-line bg-[#f8faf7] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.09em] text-muted first:pl-5 last:pr-5;
+  }
+  .data-table tbody td {
+    @apply border-b border-[#edf0eb] px-4 py-3.5 align-middle last:pr-5 first:pl-5;
+  }
+  .data-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .data-table tbody tr {
+    @apply transition-colors hover:bg-[#fafbf9];
+  }
+}
+
+/* Decorative helpers */
+.bg-dots-dark {
+  background-image: radial-gradient(rgba(200, 241, 105, 0.16) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.bg-grid-light {
+  background-image: linear-gradient(to right, rgba(14, 42, 43, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 42, 43, 0.045) 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+
+.qr-glow::after {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background: radial-gradient(circle at 50% 50%, rgba(200, 241, 105, 0.2), transparent 62%);
+  pointer-events: none;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes pulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(244, 63, 94, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0);
+  }
+}
+@keyframes scanLine {
+  0% {
+    top: 8%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    top: 92%;
+    opacity: 0;
+  }
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out both;
+}
+.animate-slide-up {
+  animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-toast-in {
+  animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.modal-backdrop {
+  animation: fadeIn 0.16s ease-out both;
+}
+.modal-panel {
+  animation: modalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.scan-line {
+  animation: scanLine 2.6s ease-in-out infinite;
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #e9eeea;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: shimmer 1.4s infinite;
+}
+
+/* Print styles for the QR badge page */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 16mm;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-page {
+    min-height: auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .print-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
