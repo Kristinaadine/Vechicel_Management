@@ -36,12 +36,16 @@ export function canViewAudit(user: UserScope): boolean {
   return user.role === "ADMIN";
 }
 
-export function canManageOwnFollowUps(user: UserScope): boolean {
+export function canViewUserOptions(user: UserScope): boolean {
   return user.role === "ADMIN" || user.role === "BRANCH_ADMIN" || user.role === "MANAGEMENT";
 }
 
+export function canManageOwnFollowUps(user: UserScope): boolean {
+  return user.role === "ADMIN" || user.role === "BRANCH_ADMIN";
+}
+
 export function canEditFollowUp(user: UserScope, vehicleBranchId: number): boolean {
-  if (user.role === "ADMIN" || user.role === "MANAGEMENT") return true;
+  if (user.role === "ADMIN") return true;
   if (user.role === "BRANCH_ADMIN") return user.branchId === vehicleBranchId;
   return false;
 }
@@ -114,9 +118,9 @@ export function vehiclePermissions(user: UserScope, v: VehicleScope): VehiclePer
         canEditService: false,
         canManageDocs: false,
         canAddIssue: false,
-        canResolveIssue: true,
-        canManageFollowUps: true,
-        canSendReminder: true,
+        canResolveIssue: false,
+        canManageFollowUps: false,
+        canSendReminder: false,
         canRotateQr: false,
       };
   }

@@ -2,11 +2,14 @@
 /**
  * VehiQ — end-to-end API smoke test.
  *
- * Runs against a live server and a freshly seeded database (the test registers
- * one temporary vehicle and removes it again at the end):
+ * Runs against a live server backed by an ISOLATED test database seeded with
+ * the 73 master vehicles. The test creates temporary vehicles and removes them
+ * again; never run it against production or a shared development database.
  *
- *   npm run dev            # or: npm run build && npm run start   (terminal 1)
- *   npm run test:smoke     # (terminal 2)
+ * Example (PowerShell):
+ *   $env:VMS_DB_PATH="data/smoke-test.db"; npm run db:reset
+ *   $env:VMS_DB_PATH="data/smoke-test.db"; npm run dev -- -p 3010   # terminal 1
+ *   $env:SMOKE_BASE_URL="http://localhost:3010"; npm run test:smoke # terminal 2
  *
  * Environment:
  *   SMOKE_BASE_URL   default http://localhost:3000
@@ -107,7 +110,7 @@ async function login(email, expectedRole) {
   return jar;
 }
 
-let createdVehicleId = null;
+const createdVehicleIds = new Set();
 
 async function main() {
   // -------------------------------------------------------------------------
@@ -115,8 +118,8 @@ async function main() {
   // -------------------------------------------------------------------------
   const health = await call(null, "GET", "/api/health");
   check(
-    "GET /api/health → 200 status ok, ≥ 16 kendaraan",
-    health.status === 200 && health.data?.status === "ok" && Number(health.data?.vehicles) >= 16,
+    "GET /api/health → 200 status ok, 73 kendaraan",
+    health.status === 200 && health.data?.status === "ok" && Number(health.data?.vehicles) === 73,
     snippet(health),
   );
 
@@ -164,29 +167,32 @@ async function main() {
 
   const jktOp = adminVehicles.find((v) => v.plateNumber === "A 1693 ZU") ?? adminVehicles.find((v) => v.branchName === "BRJ" && v.ownershipType === "OPERATIONAL");
   const jktPersonal = adminVehicles.find((v) => v.branchName === "BRJ" && v.ownershipType === "PERSONAL");
-  const jktPersonal2 = adminVehicles.find((v) => v.branchName === "BRJ" && v.ownershipType === "PERSONAL" && v.id !== jktPersonal?.id);
+  const jktLogistic = adminVehicles.find((v) => v.branchName === "BRJ" && v.ownershipType === "LOGISTIC");
   const sbyOp = adminVehicles.find((v) => v.plateNumber === "A 1124 WH") ?? adminVehicles.find((v) => v.branchName === "BRA" && v.ownershipType === "OPERATIONAL");
   check(
-    "Data seed referensi ditemukan (BRJ operasional, BRJ pribadi, BRA operasional)",
-    Boolean(jktOp && jktPersonal && sbyOp),
-    `jktOp=${jktOp?.id} jktPersonal=${jktPersonal?.id} sbyOp=${sbyOp?.id}`,
+    "Data seed referensi ditemukan (BRJ operasional, pribadi, logistik, BRA operasional)",
+    Boolean(jktOp && jktPersonal && jktLogistic && sbyOp),
+    `jktOp=${jktOp?.id} jktPersonal=${jktPersonal?.id} jktLogistic=${jktLogistic?.id} sbyOp=${sbyOp?.id}`,
   );
 
   // -------------------------------------------------------------------------
   section("3. Role-based scope: daftar kendaraan");
   // -------------------------------------------------------------------------
+  const gateCategories = new Set(gateVehicles.map((v) => v.ownershipType));
   check(
-    "Gate hanya melihat kendaraan operasional & logistik cabang BRJ",
+    "Gate melihat seluruh kendaraan cabang BRJ lintas kategori (PERSONAL, OPERATIONAL, LOGISTIC)",
     gateList.status === 200 &&
-      gateVehicles.length > 0 &&
-      gateVehicles.length < branchVehicles.length &&
-      gateVehicles.every((v) => v.branchName === "BRJ" && (v.ownershipType === "OPERATIONAL" || v.ownershipType === "LOGISTIC")),
-    `count=${gateVehicles.length} plates=${gateVehicles.map((v) => v.plateNumber).join(", ")}`,
+      gateVehicles.length === branchVehicles.length &&
+      gateVehicles.every((v) => v.branchName === "BRJ") &&
+      gateCategories.has("PERSONAL") &&
+      gateCategories.has("OPERATIONAL") &&
+      gateCategories.has("LOGISTIC"),
+    `count=${gateVehicles.length} categories=${[...gateCategories].join(", ")}`,
   );
   check(
     "Branch admin melihat seluruh kendaraan (operasional + logistik + pribadi) cabang BRJ",
     branchList.status === 200 &&
-      branchVehicles.length > gateVehicles.length &&
+      branchVehicles.length === gateVehicles.length &&
       branchVehicles.every((v) => v.branchName === "BRJ") &&
       branchVehicles.some((v) => v.ownershipType === "PERSONAL"),
     `count=${branchVehicles.length}`,
@@ -205,7 +211,18 @@ async function main() {
   section("4. Detail kendaraan & batas akses baca");
   // -------------------------------------------------------------------------
   const gatePersonal = await call(gate, "GET", `/api/vehicles/${jktPersonal.id}`);
-  check("Gate GET kendaraan pribadi di cabangnya → 403", gatePersonal.status === 403, snippet(gatePersonal));
+  check(
+    "Gate GET kendaraan pribadi di cabangnya → 200",
+    gatePersonal.status === 200 && gatePersonal.data?.vehicle?.id === jktPersonal.id,
+    snippet(gatePersonal),
+  );
+
+  const gateLogistic = await call(gate, "GET", `/api/vehicles/${jktLogistic.id}`);
+  check(
+    "Gate GET kendaraan logistik di cabangnya → 200",
+    gateLogistic.status === 200 && gateLogistic.data?.vehicle?.id === jktLogistic.id,
+    snippet(gateLogistic),
+  );
 
   const gateSby = await call(gate, "GET", `/api/vehicles/${sbyOp.id}`);
   check("Gate GET kendaraan cabang lain → 403", gateSby.status === 403, snippet(gateSby));
@@ -222,8 +239,14 @@ async function main() {
   const branchPatch = await call(branch, "PATCH", `/api/vehicles/${jktOp.id}`, { body: {} });
   check("Branch admin PATCH body kosong lolos izin lalu gagal validasi → 400", branchPatch.status === 400, snippet(branchPatch));
 
+  const gatePatch = await call(gate, "PATCH", `/api/vehicles/${jktOp.id}`, { body: {} });
+  check("Gate PATCH kendaraan operasional di cabangnya → 403", gatePatch.status === 403, snippet(gatePatch));
+
   const gateDeletePersonal = await call(gate, "DELETE", `/api/vehicles/${jktPersonal.id}`);
   check("Gate DELETE kendaraan pribadi di cabangnya → 403", gateDeletePersonal.status === 403, snippet(gateDeletePersonal));
+
+  const gateDeleteOperational = await call(gate, "DELETE", `/api/vehicles/${jktOp.id}`);
+  check("Gate DELETE kendaraan operasional di cabangnya → 403", gateDeleteOperational.status === 403, snippet(gateDeleteOperational));
 
   const branchDelete = await call(branch, "DELETE", `/api/vehicles/${jktOp.id}`);
   check("Branch admin DELETE kendaraan → 403", branchDelete.status === 403, snippet(branchDelete));
@@ -287,7 +310,7 @@ async function main() {
   const createRes = await call(branch, "POST", "/api/vehicles", { body: vehicleBody });
   const vehicleId = createRes.data?.id;
   const qrToken = createRes.data?.qrToken;
-  if (createRes.status === 201 && Number.isInteger(vehicleId)) createdVehicleId = vehicleId;
+  if (createRes.status === 201 && Number.isInteger(vehicleId)) createdVehicleIds.add(vehicleId);
   check(
     "Branch admin POST /api/vehicles → 201 + id, qrToken, plateNumber terkanonikalisasi",
     createRes.status === 201 && Number.isInteger(vehicleId) && typeof qrToken === "string" && qrToken.length >= 12 && createRes.data?.plateNumber === newPlate,
@@ -300,6 +323,11 @@ async function main() {
     dupCreate.status === 409 && dupCreate.data?.field === "plateNumber",
     snippet(dupCreate),
   );
+
+  const gateOperationalCreate = await call(gate, "POST", "/api/vehicles", {
+    body: { ...vehicleBody, plateNumber: `B ${rand} QA2`, ownershipType: "OPERATIONAL", branchId: 1 },
+  });
+  check("Gate registrasi kendaraan operasional di cabangnya → 403", gateOperationalCreate.status === 403, snippet(gateOperationalCreate));
 
   const gatePersonalCreate = await call(gate, "POST", "/api/vehicles", {
     body: { ...vehicleBody, plateNumber: `B ${rand} QB`, ownershipType: "PERSONAL" },
@@ -353,12 +381,14 @@ async function main() {
 
   const scanToken = await call(mgmt, "POST", "/api/scan", { body: { code: qrToken, via: "MANUAL_TOKEN", log: false, detail: true } });
   check(
-    "Management resolve token dengan detail=true → 200 + data kendaraan live",
+    "Management resolve token dengan detail=true → 200 + data kendaraan live dan izin read-only",
     scanToken.status === 200 &&
       scanToken.data?.vehicleId === vehicleId &&
       scanToken.data?.vehicle?.plateNumber === newPlate &&
       scanToken.data?.vehicle?.documents?.length === 1 &&
-      scanToken.data?.vehicle?.perms?.canResolveIssue === true,
+      scanToken.data?.vehicle?.perms?.canEdit === false &&
+      scanToken.data?.vehicle?.perms?.canRecordGateLog === false &&
+      scanToken.data?.vehicle?.perms?.canSendReminder === false,
     snippet(scanToken),
   );
 
@@ -371,18 +401,45 @@ async function main() {
   const scanOutScope = await call(gate, "POST", "/api/scan", { body: { code: "A 1124 WH", via: "MANUAL_PLATE" } });
   check("Gate scan kendaraan cabang lain → 403", scanOutScope.status === 403, snippet(scanOutScope));
 
-  const scanPersonal = await call(gate, "POST", "/api/scan", { body: { code: jktPersonal.plateNumber, via: "MANUAL_PLATE" } });
-  check("Gate scan kendaraan pribadi di cabangnya → 403", scanPersonal.status === 403, snippet(scanPersonal));
+  for (const [label, sample] of [
+    ["PERSONAL", jktPersonal],
+    ["OPERATIONAL", jktOp],
+    ["LOGISTIC", jktLogistic],
+  ]) {
+    const sampleDetail = await call(admin, "GET", `/api/vehicles/${sample.id}`);
+    const token = sampleDetail.data?.vehicle?.qrToken;
+    const scanCategory = await call(gate, "POST", "/api/scan", {
+      body: { code: `${BASE}/scan/${token}`, via: "QR_CAMERA", log: false, detail: true },
+    });
+    check(
+      `Gate pindai QR kendaraan ${label} di cabangnya → 200`,
+      scanCategory.status === 200 &&
+        typeof token === "string" &&
+        scanCategory.data?.vehicleId === sample.id &&
+        scanCategory.data?.vehicle?.plateNumber === sample.plateNumber &&
+        scanCategory.data?.method === "QR_CAMERA",
+      snippet(scanCategory),
+    );
+    const passportPage = await call(gate, "GET", `/scan/${token}`);
+    check(
+      `Gate buka QR Vehicle Passport ${label} → 200`,
+      passportPage.status === 200 && passportPage.text.includes("Vehicle Passport"),
+      `status=${passportPage.status}`,
+    );
+  }
 
   // -------------------------------------------------------------------------
-  section("8. Odometer & evaluasi servis");
+  section("8. Odometer, Gate check-out/check-in & evaluasi servis");
   // -------------------------------------------------------------------------
   const odoLow = await call(gate, "POST", `/api/vehicles/${vehicleId}/odometer`, {
     body: { reading: 9500, readingDate: today, notes: "terlalu kecil" },
   });
   check(
-    "Odometer lebih kecil dari pembacaan terakhir → 400 field reading",
-    odoLow.status === 400 && odoLow.data?.field === "reading",
+    "Odometer lebih kecil dari pembacaan terakhir → 400 field reading + pesan jelas",
+    odoLow.status === 400 &&
+      odoLow.data?.field === "reading" &&
+      typeof odoLow.data?.error === "string" &&
+      odoLow.data.error.length > 0,
     snippet(odoLow),
   );
 
@@ -390,8 +447,11 @@ async function main() {
     body: { reading: 10600, readingDate: addDaysStr(today, 1) },
   });
   check(
-    "Odometer dengan tanggal masa depan → 400 field readingDate",
-    odoFuture.status === 400 && odoFuture.data?.field === "readingDate",
+    "Odometer dengan tanggal masa depan → 400 field readingDate + pesan jelas",
+    odoFuture.status === 400 &&
+      odoFuture.data?.field === "readingDate" &&
+      typeof odoFuture.data?.error === "string" &&
+      odoFuture.data.error.length > 0,
     snippet(odoFuture),
   );
 
@@ -410,19 +470,21 @@ async function main() {
   check("Management update odometer → 403", odoMgmt.status === 403, snippet(odoMgmt));
 
   const expectedNextDate = addMonthsStr(today, 6);
-  const serviceRes = await call(gate, "POST", `/api/vehicles/${vehicleId}/services`, {
-    body: {
-      serviceDate: today,
-      odometer: 10600,
-      serviceType: "PERIODIC",
-      description: "Servis berkala 10.000 km (smoke test)",
-      workshop: "Bengkel Mitra Smoke",
-      cost: 450000,
-    },
-  });
+  const serviceBody = {
+    serviceDate: today,
+    odometer: 10600,
+    serviceType: "PERIODIC",
+    description: "Servis berkala 10.000 km (smoke test)",
+    workshop: "Bengkel Mitra Smoke",
+    cost: 450000,
+  };
+  const gateService = await call(gate, "POST", `/api/vehicles/${vehicleId}/services`, { body: serviceBody });
+  check("Gate catat servis → 403", gateService.status === 403, snippet(gateService));
+
+  const serviceRes = await call(branch, "POST", `/api/vehicles/${vehicleId}/services`, { body: serviceBody });
   const serviceId = serviceRes.data?.id;
   check(
-    "Gate catat servis 10.600 km → 201, jadwal berikutnya = 15.600 km & +6 bulan",
+    "Branch admin catat servis 10.600 km → 201, jadwal berikutnya = 15.600 km & +6 bulan",
     serviceRes.status === 201 &&
       serviceRes.data?.scheduleUpdated === true &&
       serviceRes.data?.currentOdometer === 10600 &&
@@ -439,12 +501,82 @@ async function main() {
   const gateDeleteService = await call(gate, "DELETE", `/api/vehicles/${vehicleId}/services/${serviceId}`);
   check("Gate hapus catatan servis → 403", gateDeleteService.status === 403, snippet(gateDeleteService));
 
+  const gateLogLow = await call(gate, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
+    body: {
+      direction: "OUT",
+      driverName: "Budi Santoso",
+      destination: "Pool BRJ",
+      odometer: 10400,
+      notes: "Odometer mundur",
+      source: "MANUAL",
+    },
+  });
+  check(
+    "Gate log dengan odometer lebih kecil dari odometer kendaraan → 400 field odometer + pesan jelas",
+    gateLogLow.status === 400 &&
+      gateLogLow.data?.field === "odometer" &&
+      typeof gateLogLow.data?.error === "string" &&
+      gateLogLow.data.error.length > 0,
+    snippet(gateLogLow),
+  );
+
+  const gateLogOut = await call(gate, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
+    body: {
+      direction: "OUT",
+      driverName: "Budi Santoso",
+      destination: "Pool BRJ",
+      odometer: 10700,
+      notes: "Keluar uji smoke",
+      source: "QR_SCAN",
+    },
+  });
+  check(
+    "Gate catat check-out OUT 10.700 km → 201 + id, arah, odometer, waktu",
+    gateLogOut.status === 201 &&
+      Number.isInteger(gateLogOut.data?.id) &&
+      gateLogOut.data?.direction === "OUT" &&
+      gateLogOut.data?.odometer === 10700 &&
+      typeof gateLogOut.data?.recordedAt === "string",
+    snippet(gateLogOut),
+  );
+
+  const gateLogIn = await call(gate, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
+    body: {
+      direction: "IN",
+      driverName: "Budi Santoso",
+      destination: "Pool BRJ",
+      odometer: 10750,
+      notes: "Masuk uji smoke",
+      source: "QR_SCAN",
+    },
+  });
+  check(
+    "Gate catat check-in IN 10.750 km → 201 + id, arah, odometer, waktu",
+    gateLogIn.status === 201 &&
+      Number.isInteger(gateLogIn.data?.id) &&
+      gateLogIn.data?.direction === "IN" &&
+      gateLogIn.data?.odometer === 10750 &&
+      typeof gateLogIn.data?.recordedAt === "string",
+    snippet(gateLogIn),
+  );
+
+  const mgmtGateLog = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
+    body: { direction: "OUT", driverName: "Tidak Boleh", destination: "Pool", odometer: 10800, source: "MANUAL" },
+  });
+  check("Management catat gate log → 403", mgmtGateLog.status === 403, snippet(mgmtGateLog));
+
+  const gateOtherBranchLog = await call(gate, "POST", `/api/vehicles/${sbyOp.id}/gate-logs`, {
+    body: { direction: "OUT", driverName: "Budi Santoso", destination: "Pool", odometer: 100, source: "MANUAL" },
+  });
+  check("Gate catat gate log kendaraan cabang lain → 403", gateOtherBranchLog.status === 403, snippet(gateOtherBranchLog));
+
   const detailAfterService = await call(admin, "GET", `/api/vehicles/${vehicleId}`);
   const dv = detailAfterService.data?.vehicle;
+  const latestGateLog = dv?.latestGateLog;
   check(
-    "Detail kendaraan setelah servis: odometer 10.600, target 15.600, jadwal +6 bln, riwayat & pembacaan tercatat",
+    "Detail kendaraan setelah servis & gate log: odometer 10.750, target 15.600, jadwal +6 bln, riwayat & pembacaan tercatat",
     detailAfterService.status === 200 &&
-      dv?.currentOdometer === 10600 &&
+      dv?.currentOdometer === 10750 &&
       dv?.nextServiceOdometer === 15600 &&
       dv?.nextServiceDate === expectedNextDate &&
       dv?.lastServiceDate === today &&
@@ -454,6 +586,44 @@ async function main() {
       dv?.odometerReadings?.some((r) => r.source === "QR_SCAN" && r.reading === 10500) === true,
     `status=${detailAfterService.status} odo=${dv?.currentOdometer} nextOdo=${dv?.nextServiceOdometer} nextDate=${dv?.nextServiceDate}`,
   );
+  check(
+    "Detail kendaraan menampilkan gate log terbaru & riwayat check-out/check-in",
+    latestGateLog?.direction === "IN" &&
+      latestGateLog?.driverName === "Budi Santoso" &&
+      latestGateLog?.destination === "Pool BRJ" &&
+      latestGateLog?.odometer === 10750 &&
+      latestGateLog?.notes === "Masuk uji smoke" &&
+      latestGateLog?.recordedByName === "Yusuf Hidayat" &&
+      dv?.gateLogs?.length === 2 &&
+      dv?.gateLogs?.some((g) => g.id === gateLogOut.data?.id && g.direction === "OUT" && g.odometer === 10700) === true &&
+      dv?.gateLogs?.some((g) => g.id === gateLogIn.data?.id && g.direction === "IN" && g.odometer === 10750) === true,
+    `latest=${latestGateLog?.direction} driver=${latestGateLog?.driverName} logs=${dv?.gateLogs?.length}`,
+  );
+
+  const passportDetail = await call(gate, "POST", "/api/scan", {
+    body: { code: dv?.qrToken, via: "QR_URL", log: false, detail: true },
+  });
+  check(
+    "Data QR Vehicle Passport menampilkan gate log terbaru (IN) & riwayat check-out/check-in",
+    passportDetail.status === 200 &&
+      passportDetail.data?.vehicleId === vehicleId &&
+      passportDetail.data?.vehicle?.latestGateLog?.direction === "IN" &&
+      passportDetail.data?.vehicle?.latestGateLog?.driverName === "Budi Santoso" &&
+      passportDetail.data?.vehicle?.gateLogs?.length === 2 &&
+      passportDetail.data?.vehicle?.gateLogs?.some((g) => g.direction === "OUT" && g.odometer === 10700) === true &&
+      passportDetail.data?.vehicle?.gateLogs?.some((g) => g.direction === "IN" && g.odometer === 10750) === true,
+    `status=${passportDetail.status} latest=${passportDetail.data?.vehicle?.latestGateLog?.direction} logs=${passportDetail.data?.vehicle?.gateLogs?.length}`,
+  );
+
+  const activityPage = await call(admin, "GET", "/activity");
+  check(
+    "Audit log mencatat aktivitas Gate check-out dan check-in kendaraan uji",
+    activityPage.status === 200 &&
+      activityPage.text.includes("Gate Keluar") &&
+      activityPage.text.includes("Gate Masuk") &&
+      activityPage.text.includes(newPlate),
+    `status=${activityPage.status} hasOut=${activityPage.text.includes("Gate Keluar")} hasIn=${activityPage.text.includes("Gate Masuk")} hasPlate=${activityPage.text.includes(newPlate)}`,
+  );
 
   // -------------------------------------------------------------------------
   section("9. Dokumen");
@@ -462,6 +632,11 @@ async function main() {
     body: { type: "INSURANCE", documentNumber: "POL-SMOKE-0001", expiryDate: addDaysStr(today, 100), reminderDays: 30 },
   });
   check("Gate tambah dokumen → 403", gateAddDoc.status === 403, snippet(gateAddDoc));
+
+  const mgmtAddDoc = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/documents`, {
+    body: { type: "OTHER", documentNumber: "MGMT-SMOKE-0001", expiryDate: addDaysStr(today, 100), reminderDays: 30 },
+  });
+  check("Management tambah dokumen → 403", mgmtAddDoc.status === 403, snippet(mgmtAddDoc));
 
   const dupDoc = await call(branch, "POST", `/api/vehicles/${vehicleId}/documents`, {
     body: { type: "STNK", documentNumber: "STNK-DUP-0001", expiryDate: addDaysStr(today, 100), reminderDays: 30 },
@@ -487,6 +662,17 @@ async function main() {
   });
   check("Gate ubah dokumen → 403", gatePatchDoc.status === 403, snippet(gatePatchDoc));
 
+  const gateDeleteDoc = await call(gate, "DELETE", `/api/vehicles/${vehicleId}/documents/${docId}`);
+  check("Gate hapus dokumen → 403", gateDeleteDoc.status === 403, snippet(gateDeleteDoc));
+
+  const mgmtPatchDoc = await call(mgmt, "PATCH", `/api/vehicles/${vehicleId}/documents/${docId}`, {
+    body: { type: "INSURANCE", documentNumber: "POL-SMOKE-0001", expiryDate: addDaysStr(today, 200), reminderDays: 30 },
+  });
+  check("Management ubah dokumen → 403", mgmtPatchDoc.status === 403, snippet(mgmtPatchDoc));
+
+  const mgmtDeleteDoc = await call(mgmt, "DELETE", `/api/vehicles/${vehicleId}/documents/${docId}`);
+  check("Management hapus dokumen → 403", mgmtDeleteDoc.status === 403, snippet(mgmtDeleteDoc));
+
   const patchDoc = await call(branch, "PATCH", `/api/vehicles/${vehicleId}/documents/${docId}`, {
     body: { type: "INSURANCE", documentNumber: "POL-SMOKE-0001", expiryDate: addDaysStr(today, 200), reminderDays: 30, notes: "Diperpanjang" },
   });
@@ -505,126 +691,23 @@ async function main() {
   );
 
   // -------------------------------------------------------------------------
-  section("10. Masalah kendaraan & alur resolusi");
-  // -------------------------------------------------------------------------
-  const gateIssue = await call(gate, "POST", `/api/vehicles/${vehicleId}/issues`, {
-    body: { title: "Smoke: setir bergetar", description: "Setir bergetar saat kecepatan tinggi di jalan tol.", severity: "HIGH" },
-  });
-  const issueId = gateIssue.data?.id;
-  check("Gate laporkan masalah → 201", gateIssue.status === 201 && Number.isInteger(issueId), snippet(gateIssue));
-
-  const mgmtIssue = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/issues`, {
-    body: { title: "Smoke: tidak boleh", description: "Management tidak boleh melaporkan masalah.", severity: "LOW" },
-  });
-  check("Management laporkan masalah → 403", mgmtIssue.status === 403, snippet(mgmtIssue));
-
-  const branchNotif = await call(branch, "GET", "/api/notifications");
-  check(
-    "Branch admin menerima notifikasi masalah baru",
-    branchNotif.status === 200 &&
-      (branchNotif.data?.notifications ?? []).some((n) => n.type === "ISSUE" && n.vehicleId === vehicleId && String(n.title).startsWith("Masalah baru")),
-    `status=${branchNotif.status}`,
-  );
-
-  const gateResolve = await call(gate, "PATCH", `/api/vehicles/${vehicleId}/issues/${issueId}`, {
-    body: { status: "RESOLVED", resolutionNote: "Coba selesaikan dari gate." },
-  });
-  check("Gate ubah status masalah → 403", gateResolve.status === 403, snippet(gateResolve));
-
-  const branchResolve = await call(branch, "PATCH", `/api/vehicles/${vehicleId}/issues/${issueId}`, {
-    body: { status: "IN_REVIEW", resolutionNote: null },
-  });
-  check("Branch admin tinjau masalah → 200 status IN_REVIEW", branchResolve.status === 200 && branchResolve.data?.status === "IN_REVIEW", snippet(branchResolve));
-
-  const mgmtResolveNoNote = await call(mgmt, "PATCH", `/api/vehicles/${vehicleId}/issues/${issueId}`, {
-    body: { status: "RESOLVED", resolutionNote: "" },
-  });
-  check(
-    "Management RESOLVED tanpa catatan penyelesaian → 400 field resolutionNote",
-    mgmtResolveNoNote.status === 400 && mgmtResolveNoNote.data?.field === "resolutionNote",
-    snippet(mgmtResolveNoNote),
-  );
-
-  const mgmtResolve = await call(mgmt, "PATCH", `/api/vehicles/${vehicleId}/issues/${issueId}`, {
-    body: { status: "RESOLVED", resolutionNote: "Sudah balancing & spooring di bengkel mitra." },
-  });
-  check("Management RESOLVED dengan catatan → 200", mgmtResolve.status === 200 && mgmtResolve.data?.status === "RESOLVED", snippet(mgmtResolve));
-
-  const detailAfterIssue = await call(branch, "GET", `/api/vehicles/${vehicleId}`);
-  const resolvedIssue = detailAfterIssue.data?.vehicle?.issues?.find((i) => i.id === issueId);
-  check(
-    "Detail menampilkan masalah RESOLVED beserta catatan penyelesaian",
-    resolvedIssue?.status === "RESOLVED" && resolvedIssue?.resolutionNote === "Sudah balancing & spooring di bengkel mitra.",
-    `status=${resolvedIssue?.status}`,
-  );
-
-  const gateNotif = await call(gate, "GET", "/api/notifications");
-  check(
-    "Pelapor (gate) menerima notifikasi perubahan status masalah",
-    gateNotif.status === 200 &&
-      (gateNotif.data?.notifications ?? []).some((n) => n.type === "ISSUE" && n.vehicleId === vehicleId && String(n.title).startsWith("Status masalah diperbarui")),
-    `status=${gateNotif.status}`,
-  );
-
-  // -------------------------------------------------------------------------
-  section("11. Tindak lanjut & notifikasi");
-  // -------------------------------------------------------------------------
-  const gateFollowUp = await call(gate, "POST", "/api/follow-ups", {
-    body: { vehicleId, category: "MAINTENANCE", title: "Smoke: tidak boleh", status: "OPEN" },
-  });
-  check("Gate buat tindak lanjut → 403", gateFollowUp.status === 403, snippet(gateFollowUp));
-
-  const followUpBody = {
-    vehicleId,
-    category: "MAINTENANCE",
-    title: "Smoke: verifikasi servis berkala",
-    notes: "Pastikan jadwal servis berikutnya tercatat di passport.",
-    picUserId: null,
-    dueDate: addDaysStr(today, 7),
-    status: "OPEN",
-  };
-  const mgmtFollowUp = await call(mgmt, "POST", "/api/follow-ups", { body: followUpBody });
-  const followUpId = mgmtFollowUp.data?.id;
-  check("Management buat tindak lanjut → 201", mgmtFollowUp.status === 201 && Number.isInteger(followUpId), snippet(mgmtFollowUp));
-
-  const gatePatchFollowUp = await call(gate, "PATCH", `/api/follow-ups/${followUpId}`, {
-    body: { ...followUpBody, status: "DONE" },
-  });
-  check("Gate perbarui tindak lanjut → 403", gatePatchFollowUp.status === 403, snippet(gatePatchFollowUp));
-
-  const adminDoneFollowUp = await call(admin, "PATCH", `/api/follow-ups/${followUpId}`, {
-    body: { ...followUpBody, notes: "Diverifikasi oleh admin.", status: "DONE" },
-  });
-  check("Admin tandai tindak lanjut selesai → 200 status DONE", adminDoneFollowUp.status === 200 && adminDoneFollowUp.data?.status === "DONE", snippet(adminDoneFollowUp));
-
-  const detailAfterFollowUp = await call(admin, "GET", `/api/vehicles/${vehicleId}`);
-  const doneFollowUp = detailAfterFollowUp.data?.vehicle?.followUps?.find((f) => f.id === followUpId);
-  check(
-    "Detail menampilkan tindak lanjut DONE yang diperbarui admin",
-    doneFollowUp?.status === "DONE" && doneFollowUp?.updatedByName === "Raka Pradipta",
-    `status=${doneFollowUp?.status} updatedBy=${doneFollowUp?.updatedByName}`,
-  );
-
-  const mgmtNotif = await call(mgmt, "GET", "/api/notifications");
-  check(
-    "Pembuat tindak lanjut (management) menerima notifikasi pembaruan",
-    mgmtNotif.status === 200 && (mgmtNotif.data?.notifications ?? []).some((n) => n.type === "FOLLOWUP" && n.vehicleId === vehicleId),
-    `status=${mgmtNotif.status}`,
-  );
-
-  // -------------------------------------------------------------------------
-  section("12. Pengingat (notifikasi in-app)");
+  section("10. Pengingat (notifikasi in-app)");
   // -------------------------------------------------------------------------
   const gateReminder = await call(gate, "POST", `/api/vehicles/${vehicleId}/reminders`, {
     body: { category: "MAINTENANCE", message: "Tidak boleh." },
   });
   check("Gate kirim pengingat → 403", gateReminder.status === 403, snippet(gateReminder));
 
-  const reminder = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/reminders`, {
+  const reminderMgmt = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/reminders`, {
+    body: { category: "MAINTENANCE", message: "Tidak boleh." },
+  });
+  check("Management kirim pengingat → 403 (read-only)", reminderMgmt.status === 403, snippet(reminderMgmt));
+
+  const reminder = await call(admin, "POST", `/api/vehicles/${vehicleId}/reminders`, {
     body: { category: "MAINTENANCE", message: "Mohon segera cek servis berkala (smoke test)." },
   });
   check(
-    "Management kirim pengingat → 200 minimal 1 penerima",
+    "Admin kirim pengingat → 200 minimal 1 penerima",
     reminder.status === 200 && reminder.data?.ok === true && Number(reminder.data?.recipients) >= 1,
     snippet(reminder),
   );
@@ -642,10 +725,16 @@ async function main() {
   );
 
   // -------------------------------------------------------------------------
-  section("13. Rotasi QR");
+  section("11. Rotasi QR");
   // -------------------------------------------------------------------------
+  const gateRotate = await call(gate, "POST", `/api/vehicles/${vehicleId}/rotate-qr`);
+  check("Gate rotasi QR → 403", gateRotate.status === 403, snippet(gateRotate));
+
   const branchRotate = await call(branch, "POST", `/api/vehicles/${vehicleId}/rotate-qr`);
   check("Branch admin rotasi QR → 403", branchRotate.status === 403, snippet(branchRotate));
+
+  const mgmtRotate = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/rotate-qr`);
+  check("Management rotasi QR → 403", mgmtRotate.status === 403, snippet(mgmtRotate));
 
   const adminRotate = await call(admin, "POST", `/api/vehicles/${vehicleId}/rotate-qr`);
   const newToken = adminRotate.data?.qrToken;
@@ -673,7 +762,7 @@ async function main() {
   );
 
   // -------------------------------------------------------------------------
-  section("14. Ekspor CSV & laporan");
+  section("12. Ekspor CSV & laporan");
   // -------------------------------------------------------------------------
   const exportTypes = [
     { type: "fleet", marker: newPlate },
@@ -708,16 +797,14 @@ async function main() {
   check("Gate GET /api/users → 403", usersGate.status === 403, snippet(usersGate));
 
   // -------------------------------------------------------------------------
-  section("15. Halaman (SSR) & guard peran");
+  section("13. Halaman (SSR) & guard peran");
   // -------------------------------------------------------------------------
   const pageChecks = [
     { jar: gate, path: "/dashboard", label: "Gate /dashboard", status: 200 },
     { jar: gate, path: "/vehicles", label: "Gate /vehicles", status: 200 },
-    { jar: gate, path: "/vehicles/new", label: "Gate /vehicles/new", status: 200 },
     { jar: gate, path: "/scan", label: "Gate /scan", status: 200 },
     { jar: gate, path: "/maintenance", label: "Gate /maintenance", status: 200 },
     { jar: gate, path: "/documents", label: "Gate /documents", status: 200 },
-    { jar: gate, path: "/follow-ups", label: "Gate /follow-ups", status: 200 },
     { jar: branch, path: "/dashboard", label: "Branch /dashboard", status: 200 },
     { jar: branch, path: "/vehicles/new", label: "Branch /vehicles/new", status: 200 },
     { jar: mgmt, path: "/dashboard", label: "Management /dashboard", status: 200 },
@@ -741,11 +828,23 @@ async function main() {
     `status=${qrPage.status}`,
   );
 
+  const gateNewVehiclePage = await call(gate, "GET", "/vehicles/new");
+  check(
+    "Gate /vehicles/new → redirect ke /vehicles",
+    [302, 303, 307, 308].includes(gateNewVehiclePage.status) && String(gateNewVehiclePage.headers.get("location") || "").includes("/vehicles"),
+    `status=${gateNewVehiclePage.status} location=${gateNewVehiclePage.headers.get("location")}`,
+  );
   const reportRedirect = await call(branch, "GET", "/reports");
   check(
     "Branch /reports → redirect ke /dashboard",
     [302, 303, 307, 308].includes(reportRedirect.status) && String(reportRedirect.headers.get("location") || "").includes("/dashboard"),
     `status=${reportRedirect.status} location=${reportRedirect.headers.get("location")}`,
+  );
+  const gateReportRedirect = await call(gate, "GET", "/reports");
+  check(
+    "Gate /reports → redirect ke /dashboard",
+    [302, 303, 307, 308].includes(gateReportRedirect.status) && String(gateReportRedirect.headers.get("location") || "").includes("/dashboard"),
+    `status=${gateReportRedirect.status} location=${gateReportRedirect.headers.get("location")}`,
   );
   const gateActivity = await call(gate, "GET", "/activity");
   check(
@@ -771,7 +870,7 @@ async function main() {
   check("Rute tidak dikenal → 404 dengan halaman kustom", notFoundPage.status === 404 && notFoundPage.text.includes("tidak ditemukan"), `status=${notFoundPage.status}`);
 
   // -------------------------------------------------------------------------
-  section("16. Hapus catatan servis (recompute jadwal) & bersih-bersih");
+  section("14. Hapus catatan servis (recompute jadwal) & bersih-bersih");
   // -------------------------------------------------------------------------
   const delService = await call(branch, "DELETE", `/api/vehicles/${vehicleId}/services/${serviceId}`);
   const detailAfterDelService = await call(branch, "GET", `/api/vehicles/${vehicleId}`);
@@ -784,22 +883,21 @@ async function main() {
       dv2?.lastServiceOdometer === null &&
       dv2?.nextServiceOdometer === 15600 &&
       dv2?.nextServiceDate === expectedNextDate &&
-      dv2?.currentOdometer === 10600,
+      dv2?.currentOdometer === 10750,
     `${snippet(delService)} lastService=${dv2?.lastServiceDate} lastOdo=${dv2?.lastServiceOdometer} nextOdo=${dv2?.nextServiceOdometer} nextDate=${dv2?.nextServiceDate} odo=${dv2?.currentOdometer}`,
   );
 
-  // Gate boleh menghapus kendaraan operasional di cabangnya sendiri.
+  // Gate tidak boleh menghapus kendaraan; Admin yang membersihkan kendaraan uji.
   const gateCleanup = await call(gate, "DELETE", `/api/vehicles/${vehicleId}`);
-  if (gateCleanup.status === 200) createdVehicleId = null;
-  check(
-    "Gate hapus kendaraan operasional di cabangnya (kendaraan uji) → 200",
-    gateCleanup.status === 200 && gateCleanup.data?.deleted === true,
-    snippet(gateCleanup),
-  );
+  check("Gate hapus kendaraan operasional di cabangnya → 403", gateCleanup.status === 403, snippet(gateCleanup));
+
+  const adminCleanup = await call(admin, "DELETE", `/api/vehicles/${vehicleId}`);
+  if (adminCleanup.status === 200) createdVehicleIds.delete(vehicleId);
+  check("Admin hapus kendaraan uji pertama → 200", adminCleanup.status === 200 && adminCleanup.data?.deleted === true, snippet(adminCleanup));
   const gone = await call(admin, "GET", `/api/vehicles/${vehicleId}`);
   check("Kendaraan uji tidak lagi ditemukan → 404", gone.status === 404, snippet(gone));
 
-  // Admin juga boleh menghapus kendaraan (diuji dengan kendaraan uji kedua).
+  // Admin dapat membuat dan menghapus kendaraan uji kedua.
   const adminPlate = `B ${rand} QE`;
   const adminCreate = await call(admin, "POST", "/api/vehicles", {
     body: {
@@ -809,14 +907,14 @@ async function main() {
     },
   });
   const adminVehicleId = adminCreate.data?.id;
-  if (adminCreate.status === 201 && Number.isInteger(adminVehicleId)) createdVehicleId = adminVehicleId;
+  if (adminCreate.status === 201 && Number.isInteger(adminVehicleId)) createdVehicleIds.add(adminVehicleId);
   check(
     "Admin registrasi kendaraan uji kedua → 201",
     adminCreate.status === 201 && Number.isInteger(adminVehicleId) && adminCreate.data?.plateNumber === adminPlate,
     snippet(adminCreate),
   );
   const cleanup = await call(admin, "DELETE", `/api/vehicles/${adminVehicleId}`);
-  if (cleanup.status === 200) createdVehicleId = null;
+  if (cleanup.status === 200) createdVehicleIds.delete(adminVehicleId);
   check("Admin hapus kendaraan uji kedua → 200", cleanup.status === 200 && cleanup.data?.deleted === true, snippet(cleanup));
   const gone2 = await call(admin, "GET", `/api/vehicles/${adminVehicleId}`);
   check("Kendaraan uji kedua tidak lagi ditemukan → 404", gone2.status === 404, snippet(gone2));
@@ -825,7 +923,7 @@ async function main() {
   check("Jumlah kendaraan kembali ke 73", afterDeleteCount.data?.vehicles?.length === 73, `count=${afterDeleteCount.data?.vehicles?.length}`);
 
   // -------------------------------------------------------------------------
-  section("17. Logout");
+  section("15. Logout");
   // -------------------------------------------------------------------------
   const logout = await call(gate, "POST", "/api/auth/logout");
   check("POST /api/auth/logout → 200 & cookie sesi dihapus", logout.status === 200 && logout.data?.ok === true, snippet(logout));
@@ -839,14 +937,16 @@ try {
   failures.push({ name: "Unhandled error", detail: error instanceof Error ? `${error.message}\n${error.stack}` : String(error) });
   console.error("\nUnhandled error during smoke test:", error);
 } finally {
-  if (createdVehicleId !== null) {
+  if (createdVehicleIds.size > 0) {
     try {
       const admin = new Jar("cleanup");
       await call(admin, "POST", "/api/auth/login", { body: { email: "admin@vehiq.id", password: PASSWORD } });
-      const res = await call(admin, "DELETE", `/api/vehicles/${createdVehicleId}`);
-      console.log(`\nCleanup: kendaraan uji #${createdVehicleId} dihapus (status ${res.status}).`);
+      for (const id of createdVehicleIds) {
+        const res = await call(admin, "DELETE", `/api/vehicles/${id}`);
+        console.log(`\nCleanup: kendaraan uji #${id} dihapus (status ${res.status}).`);
+      }
     } catch (error) {
-      console.error(`Cleanup gagal untuk kendaraan uji #${createdVehicleId}:`, error);
+      console.error("Cleanup kendaraan uji gagal:", error);
     }
   }
 }

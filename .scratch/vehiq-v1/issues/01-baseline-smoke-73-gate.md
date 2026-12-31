@@ -6,18 +6,23 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Smoke test dijalankan terhadap server dengan database uji terisolasi dan tidak menyisakan kendaraan, dokumen, servis, atau gate log uji setelah selesai; jumlah kendaraan kembali ke 73.
-- [ ] Health check mengharapkan tepat 73 kendaraan, status `ok`, dan tetap berfungsi tanpa sesi.
-- [ ] Login empat peran (`ADMIN`, `GATE`, `BRANCH_ADMIN`, `MANAGEMENT`), login gagal, logout, dan respons 401 untuk akses tanpa sesi diperiksa.
-- [ ] Smoke test membuktikan Gate melihat seluruh kategori (`PERSONAL`, `OPERATIONAL`, `LOGISTIC`) di cabangnya dan tidak dapat melihat kendaraan cabang lain (403).
-- [ ] Smoke test membuktikan Gate dapat memindai QR kendaraan semua kategori di cabangnya dan membuka QR Vehicle Passport.
-- [ ] Smoke test membuktikan Gate dapat mencatat gate log `OUT` dan `IN` dengan nama pengemudi, tujuan, odometer, dan catatan; odometer kendaraan maju bila lebih besar; gate log terbaru tampil di passport dan detail kendaraan; aktivitas tercatat di audit log.
-- [ ] Smoke test membuktikan Gate dapat memperbarui odometer, validasi odometer mundur dan tanggal masa depan ditolak, dan input tidak valid mengembalikan pesan yang jelas.
-- [ ] Smoke test membuktikan Gate ditolak 403 untuk membuat/mengubah/menghapus kendaraan, mengelola dokumen, servis, pengingat, ekspor laporan, audit, dan rotasi QR.
-- [ ] Smoke test membuktikan Management hanya dapat membaca data cakupannya dan ditolak 403 untuk seluruh mutasi, termasuk pengingat.
-- [ ] Siklus kendaraan Admin (cekat duplikat nomor polisi tanpa membedakan huruf besar/kecil, registrasi, QR, rotasi QR, hapus) dan siklus dokumen/servis tetap lulus.
-- [ ] Cakupan laporan CSV, guard halaman SSR, dan halaman 404 kustom tetap diperiksa lewat HTTP.
-- [ ] `npm run build` lulus dengan TypeScript strict dan smoke test keluar dengan kode 0.
-- [ ] Pengujian yang mengubah data dijalankan terhadap database uji terisolasi, bukan database produksi; `SMOKE_BASE_URL` dan `SMOKE_PASSWORD` tetap dapat diatur lewat environment.
+- [x] Smoke test dijalankan terhadap server dengan database uji terisolasi dan tidak menyisakan kendaraan, dokumen, servis, atau gate log uji setelah selesai; jumlah kendaraan kembali ke 73.
+- [x] Health check mengharapkan tepat 73 kendaraan, status `ok`, dan tetap berfungsi tanpa sesi.
+- [x] Login empat peran (`ADMIN`, `GATE`, `BRANCH_ADMIN`, `MANAGEMENT`), login gagal, logout, dan respons 401 untuk akses tanpa sesi diperiksa.
+- [x] Smoke test membuktikan Gate melihat seluruh kategori (`PERSONAL`, `OPERATIONAL`, `LOGISTIC`) di cabangnya dan tidak dapat melihat kendaraan cabang lain (403).
+- [x] Smoke test membuktikan Gate dapat memindai QR kendaraan semua kategori di cabangnya dan membuka QR Vehicle Passport.
+- [x] Smoke test membuktikan Gate dapat mencatat gate log `OUT` dan `IN` dengan nama pengemudi, tujuan, odometer, dan catatan; odometer kendaraan maju bila lebih besar; gate log terbaru tampil di passport dan detail kendaraan; aktivitas tercatat di audit log.
+- [x] Smoke test membuktikan Gate dapat memperbarui odometer, validasi odometer mundur dan tanggal masa depan ditolak, dan input tidak valid mengembalikan pesan yang jelas.
+- [x] Smoke test membuktikan Gate ditolak 403 untuk membuat/mengubah/menghapus kendaraan, mengelola dokumen, servis, pengingat, ekspor laporan, audit, dan rotasi QR.
+- [x] Smoke test membuktikan Management hanya dapat membaca data cakupannya dan ditolak 403 untuk seluruh mutasi, termasuk pengingat.
+- [x] Siklus kendaraan Admin (cekat duplikat nomor polisi tanpa membedakan huruf besar/kecil, registrasi, QR, rotasi QR, hapus) dan siklus dokumen/servis tetap lulus.
+- [x] Cakupan laporan CSV, guard halaman SSR, dan halaman 404 kustom tetap diperiksa lewat HTTP.
+- [x] `npm run build` lulus dengan TypeScript strict dan smoke test keluar dengan kode 0.
+- [x] Pengujian yang mengubah data dijalankan terhadap database uji terisolasi, bukan database produksi; `SMOKE_BASE_URL` dan `SMOKE_PASSWORD` tetap dapat diatur lewat environment.
+
+## Comments
+
+- 2026-12-31 — Selesai. `scripts/smoke-test.mjs` diperluas untuk baseline v1: health 73 kendaraan, Gate lintas kategori di cabangnya (termasuk scan QR + Vehicle Passport), gate log OUT/IN beserta kenaikan odometer dan tampil di detail/passport/audit, serta matriks 403 Gate dan Management. Perbaikan produk: Management dibuat benar-benar read-only (hapus semua izin mutasi termasuk pengingat) dan endpoint opsi pengguna `/api/users` dipisah dari izin kelola Tindak Lanjut agar Management tetap bisa membaca opsi tanpa bisa memutasi.
+- Verifikasi: `npm run build` lulus (TypeScript strict); smoke test terhadap server produksi lokal dengan `VMS_DB_PATH=data/smoke-test-final.db` menghasilkan **134 passed, 0 failed** dan jumlah kendaraan kembali ke 73. Database uji sementara sudah dihapus.

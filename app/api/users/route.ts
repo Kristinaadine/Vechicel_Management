@@ -1,13 +1,13 @@
 import { handleApiError, ok, requireApiUser } from "@/lib/api";
 import { ForbiddenError } from "@/lib/errors";
-import { canManageOwnFollowUps } from "@/lib/permissions";
+import { canViewUserOptions } from "@/lib/permissions";
 import { getUserOptions } from "@/lib/queries";
 
-/** PIC option list for follow-up forms (used by the standalone Vehicle Passport). */
+/** Read-only option list for vehicle and follow-up forms. */
 export async function GET() {
   try {
     const user = await requireApiUser();
-    if (!canManageOwnFollowUps(user)) {
+    if (!canViewUserOptions(user)) {
       throw new ForbiddenError("Anda tidak memiliki akses ke daftar pengguna.");
     }
     return ok({ users: getUserOptions() });
