@@ -7,9 +7,9 @@
  * again; never run it against production or a shared development database.
  *
  * Example (PowerShell):
- *   $env:VMS_DB_PATH="data/smoke-test.db"; npm run db:reset
- *   $env:VMS_DB_PATH="data/smoke-test.db"; npm run dev -- -p 3010   # terminal 1
- *   $env:SMOKE_BASE_URL="http://localhost:3010"; npm run test:smoke # terminal 2
+ *   $env:VMS_DB_PATH="data/smoke-test.db"; npm.cmd run db:reset
+ *   $env:VMS_DB_PATH="data/smoke-test.db"; npm.cmd run dev -- -p 3010   # terminal 1
+ *   $env:SMOKE_BASE_URL="http://localhost:3010"; npm.cmd run test:smoke # terminal 2
  *
  * Environment:
  *   SMOKE_BASE_URL   default http://localhost:3000
@@ -82,6 +82,27 @@ function section(title) {
 
 function snippet(res, max = 180) {
   return `status=${res.status} body=${String(res.text).slice(0, max).replace(/\s+/g, " ")}`;
+}
+
+function isFieldError(res, field) {
+  return (
+    res.status === 400 &&
+    res.data?.field === field &&
+    typeof res.data?.error === "string" &&
+    res.data.error.length > 0
+  );
+}
+
+function gateLogBody(overrides = {}) {
+  return {
+    direction: "OUT",
+    driverName: "Budi Santoso",
+    destination: "Pool BRJ",
+    odometer: 10700,
+    notes: "Keluar uji smoke",
+    source: "QR_SCAN",
+    ...overrides,
+  };
 }
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
@@ -178,16 +199,27 @@ async function main() {
   // -------------------------------------------------------------------------
   section("3. Role-based scope: daftar kendaraan");
   // -------------------------------------------------------------------------
+  const adminBrj = adminVehicles.filter((v) => v.branchName === "BRJ");
+  const branchCodes = new Set(adminVehicles.map((v) => v.branchCode));
   const gateCategories = new Set(gateVehicles.map((v) => v.ownershipType));
+  check(
+    "Data master memuat 4 cabang (BRJ, BRA, BRK, BRY), plat PENDING-*, dan 14 atribut",
+    ["BRJ", "BRA", "BRK", "BRY"].every((code) => branchCodes.has(code)) &&
+      adminVehicles.some((v) => String(v.plateNumber).startsWith("PENDING-")) &&
+      ["plateNumber", "assignedUserName", "ownershipType", "branchCode", "brand", "model", "color", "year", "vendorService", "nextServiceDate", "lastServiceOdometer", "nextServiceOdometer", "currentOdometer", "docLevel"].every(
+        (key) => key in (adminVehicles[0] ?? {}),
+      ),
+    `branches=${[...branchCodes].join(", ")} pending=${adminVehicles.filter((v) => String(v.plateNumber).startsWith("PENDING-")).length}`,
+  );
   check(
     "Gate melihat seluruh kendaraan cabang BRJ lintas kategori (PERSONAL, OPERATIONAL, LOGISTIC)",
     gateList.status === 200 &&
-      gateVehicles.length === branchVehicles.length &&
+      gateVehicles.length === adminBrj.length &&
       gateVehicles.every((v) => v.branchName === "BRJ") &&
       gateCategories.has("PERSONAL") &&
       gateCategories.has("OPERATIONAL") &&
       gateCategories.has("LOGISTIC"),
-    `count=${gateVehicles.length} categories=${[...gateCategories].join(", ")}`,
+    `count=${gateVehicles.length} expected=${adminBrj.length} categories=${[...gateCategories].join(", ")}`,
   );
   check(
     "Branch admin melihat seluruh kendaraan (operasional + logistik + pribadi) cabang BRJ",
@@ -253,6 +285,16 @@ async function main() {
 
   const mgmtDelete = await call(mgmt, "DELETE", `/api/vehicles/${jktOp.id}`);
   check("Management DELETE kendaraan → 403", mgmtDelete.status === 403, snippet(mgmtDelete));
+
+  const mgmtIssue = await call(mgmt, "POST", `/api/vehicles/${jktOp.id}/issues`, {
+    body: { title: "Tidak boleh", description: "Management tidak boleh melaporkan masalah.", severity: "LOW" },
+  });
+  check("Management laporkan masalah → 403 (modul lama, dihapus di tiket 02)", mgmtIssue.status === 403, snippet(mgmtIssue));
+
+  const mgmtFollowUp = await call(mgmt, "POST", "/api/follow-ups", {
+    body: { vehicleId: jktOp.id, category: "MAINTENANCE", title: "Tidak boleh" },
+  });
+  check("Management buat tindak lanjut → 403 (modul lama, dihapus di tiket 03)", mgmtFollowUp.status === 403, snippet(mgmtFollowUp));
 
   // -------------------------------------------------------------------------
   section("5. Cek duplikat nomor polisi");
@@ -388,6 +430,9 @@ async function main() {
       scanToken.data?.vehicle?.documents?.length === 1 &&
       scanToken.data?.vehicle?.perms?.canEdit === false &&
       scanToken.data?.vehicle?.perms?.canRecordGateLog === false &&
+      scanToken.data?.vehicle?.perms?.canAddIssue === false &&
+      scanToken.data?.vehicle?.perms?.canResolveIssue === false &&
+      scanToken.data?.vehicle?.perms?.canManageFollowUps === false &&
       scanToken.data?.vehicle?.perms?.canSendReminder === false,
     snippet(scanToken),
   );
@@ -436,10 +481,7 @@ async function main() {
   });
   check(
     "Odometer lebih kecil dari pembacaan terakhir → 400 field reading + pesan jelas",
-    odoLow.status === 400 &&
-      odoLow.data?.field === "reading" &&
-      typeof odoLow.data?.error === "string" &&
-      odoLow.data.error.length > 0,
+    isFieldError(odoLow, "reading"),
     snippet(odoLow),
   );
 
@@ -448,10 +490,7 @@ async function main() {
   });
   check(
     "Odometer dengan tanggal masa depan → 400 field readingDate + pesan jelas",
-    odoFuture.status === 400 &&
-      odoFuture.data?.field === "readingDate" &&
-      typeof odoFuture.data?.error === "string" &&
-      odoFuture.data.error.length > 0,
+    isFieldError(odoFuture, "readingDate"),
     snippet(odoFuture),
   );
 
@@ -501,34 +540,20 @@ async function main() {
   const gateDeleteService = await call(gate, "DELETE", `/api/vehicles/${vehicleId}/services/${serviceId}`);
   check("Gate hapus catatan servis → 403", gateDeleteService.status === 403, snippet(gateDeleteService));
 
+  const mgmtDeleteService = await call(mgmt, "DELETE", `/api/vehicles/${vehicleId}/services/${serviceId}`);
+  check("Management hapus catatan servis → 403", mgmtDeleteService.status === 403, snippet(mgmtDeleteService));
+
   const gateLogLow = await call(gate, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
-    body: {
-      direction: "OUT",
-      driverName: "Budi Santoso",
-      destination: "Pool BRJ",
-      odometer: 10400,
-      notes: "Odometer mundur",
-      source: "MANUAL",
-    },
+    body: gateLogBody({ odometer: 10400, notes: "Odometer mundur", source: "MANUAL" }),
   });
   check(
     "Gate log dengan odometer lebih kecil dari odometer kendaraan → 400 field odometer + pesan jelas",
-    gateLogLow.status === 400 &&
-      gateLogLow.data?.field === "odometer" &&
-      typeof gateLogLow.data?.error === "string" &&
-      gateLogLow.data.error.length > 0,
+    isFieldError(gateLogLow, "odometer"),
     snippet(gateLogLow),
   );
 
   const gateLogOut = await call(gate, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
-    body: {
-      direction: "OUT",
-      driverName: "Budi Santoso",
-      destination: "Pool BRJ",
-      odometer: 10700,
-      notes: "Keluar uji smoke",
-      source: "QR_SCAN",
-    },
+    body: gateLogBody(),
   });
   check(
     "Gate catat check-out OUT 10.700 km → 201 + id, arah, odometer, waktu",
@@ -541,14 +566,7 @@ async function main() {
   );
 
   const gateLogIn = await call(gate, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
-    body: {
-      direction: "IN",
-      driverName: "Budi Santoso",
-      destination: "Pool BRJ",
-      odometer: 10750,
-      notes: "Masuk uji smoke",
-      source: "QR_SCAN",
-    },
+    body: gateLogBody({ direction: "IN", odometer: 10750, notes: "Masuk uji smoke" }),
   });
   check(
     "Gate catat check-in IN 10.750 km → 201 + id, arah, odometer, waktu",
@@ -561,12 +579,12 @@ async function main() {
   );
 
   const mgmtGateLog = await call(mgmt, "POST", `/api/vehicles/${vehicleId}/gate-logs`, {
-    body: { direction: "OUT", driverName: "Tidak Boleh", destination: "Pool", odometer: 10800, source: "MANUAL" },
+    body: gateLogBody({ driverName: "Tidak Boleh", destination: "Pool", odometer: 10800, notes: null, source: "MANUAL" }),
   });
   check("Management catat gate log → 403", mgmtGateLog.status === 403, snippet(mgmtGateLog));
 
   const gateOtherBranchLog = await call(gate, "POST", `/api/vehicles/${sbyOp.id}/gate-logs`, {
-    body: { direction: "OUT", driverName: "Budi Santoso", destination: "Pool", odometer: 100, source: "MANUAL" },
+    body: gateLogBody({ destination: "Pool", odometer: 100, notes: null, source: "MANUAL" }),
   });
   check("Gate catat gate log kendaraan cabang lain → 403", gateOtherBranchLog.status === 403, snippet(gateOtherBranchLog));
 
@@ -616,13 +634,14 @@ async function main() {
   );
 
   const activityPage = await call(admin, "GET", "/activity");
+  const outMarker = `Gate Keluar: ${newPlate}`;
+  const inMarker = `Gate Masuk: ${newPlate}`;
   check(
     "Audit log mencatat aktivitas Gate check-out dan check-in kendaraan uji",
     activityPage.status === 200 &&
-      activityPage.text.includes("Gate Keluar") &&
-      activityPage.text.includes("Gate Masuk") &&
-      activityPage.text.includes(newPlate),
-    `status=${activityPage.status} hasOut=${activityPage.text.includes("Gate Keluar")} hasIn=${activityPage.text.includes("Gate Masuk")} hasPlate=${activityPage.text.includes(newPlate)}`,
+      activityPage.text.includes(outMarker) &&
+      activityPage.text.includes(inMarker),
+    `status=${activityPage.status} hasOut=${activityPage.text.includes(outMarker)} hasIn=${activityPage.text.includes(inMarker)}`,
   );
 
   // -------------------------------------------------------------------------
@@ -847,17 +866,9 @@ async function main() {
     `status=${gateReportRedirect.status} location=${gateReportRedirect.headers.get("location")}`,
   );
   const gateActivity = await call(gate, "GET", "/activity");
-  check(
-    "Gate /activity → redirect ke /dashboard",
-    [302, 303, 307, 308].includes(gateActivity.status) && String(gateActivity.headers.get("location") || "").includes("/dashboard"),
-    `status=${gateActivity.status} location=${gateActivity.headers.get("location")}`,
-  );
+  check("Gate /activity → 403", gateActivity.status === 403, `status=${gateActivity.status}`);
   const mgmtActivity = await call(mgmt, "GET", "/activity");
-  check(
-    "Management /activity → redirect ke /dashboard",
-    [302, 303, 307, 308].includes(mgmtActivity.status) && String(mgmtActivity.headers.get("location") || "").includes("/dashboard"),
-    `status=${mgmtActivity.status} location=${mgmtActivity.headers.get("location")}`,
-  );
+  check("Management /activity → 403", mgmtActivity.status === 403, `status=${mgmtActivity.status}`);
   const gateSbyPage = await call(gate, "GET", `/vehicles/${sbyOp.id}`);
   check(
     "Gate buka halaman kendaraan cabang lain → redirect",

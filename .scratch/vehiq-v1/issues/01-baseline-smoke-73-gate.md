@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done
+**Status:** ready-for-agent
 
 - [x] Smoke test dijalankan terhadap server dengan database uji terisolasi dan tidak menyisakan kendaraan, dokumen, servis, atau gate log uji setelah selesai; jumlah kendaraan kembali ke 73.
 - [x] Health check mengharapkan tepat 73 kendaraan, status `ok`, dan tetap berfungsi tanpa sesi.
@@ -26,3 +26,4 @@
 
 - 2026-12-31 — Selesai. `scripts/smoke-test.mjs` diperluas untuk baseline v1: health 73 kendaraan, Gate lintas kategori di cabangnya (termasuk scan QR + Vehicle Passport), gate log OUT/IN beserta kenaikan odometer dan tampil di detail/passport/audit, serta matriks 403 Gate dan Management. Perbaikan produk: Management dibuat benar-benar read-only (hapus semua izin mutasi termasuk pengingat) dan endpoint opsi pengguna `/api/users` dipisah dari izin kelola Tindak Lanjut agar Management tetap bisa membaca opsi tanpa bisa memutasi.
 - Verifikasi: `npm run build` lulus (TypeScript strict); smoke test terhadap server produksi lokal dengan `VMS_DB_PATH=data/smoke-test-final.db` menghasilkan **134 passed, 0 failed** dan jumlah kendaraan kembali ke 73. Database uji sementara sudah dihapus.
+- Tindak lanjut code review: akses non-Admin ke `/activity` kini mengembalikan HTTP 403 (halaman `forbidden`), smoke test menambah pengecekan 4 cabang + plat `PENDING-*`, matriks 403 Management untuk servis dan endpoint modul lama, verifikasi audit terikat nomor polisi uji, serta helper untuk mengurangi duplikasi; hasil ulang **138 passed, 0 failed**.

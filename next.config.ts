@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["node:sqlite"],
   experimental: {
     optimizePackageImports: ["lucide-react"],
+    authInterrupts: true,
   },
 };
 
